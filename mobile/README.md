@@ -1,6 +1,6 @@
 # GE vacations 1.3.0
 
-[تنزيل إصدار الهاتف 1.2.0 السابق](https://github.com/abd31999/ge-vacations/releases/tag/v1.2.0)
+[تنزيل أحدث إصدار للهاتف](https://github.com/abd31999/ge-vacations/releases/latest)
 
 يتصل التطبيقان بموقع https://ge-vacations-pilot.onrender.com مباشرة. استخدم حسابات الموقع. لا تنتقل سجلات الهاتف القديمة تلقائيًا.
 
