@@ -24,7 +24,7 @@ function signIn(message=''){
  $('main').innerHTML=`<section class="login-box panel">
  <div class="login-top"><div class="brand"><img src="/golden.svg" alt="Golden Electronics"><span dir="ltr">GE vacations</span></div>
  <button id="install" onclick="installApp()">${icon('download')} تثبيت التطبيق</button></div>
- <form class="stack" id="login"><small class="hint">نسخة تجريبية · استخدم بيانات وهمية فقط</small>
+ <form class="stack" id="login">
  <div><h1>تسجيل الدخول</h1><p class="muted">بوابة الإجازات لموظفي Golden Electronics</p></div>
  <label for="employee">الرقم الوظيفي</label>
  <div class="entry">${icon('id-card')}<input id="employee" name="employee" inputmode="numeric" autocomplete="username" required maxlength="20" placeholder="أدخل رقمك الوظيفي"></div>
