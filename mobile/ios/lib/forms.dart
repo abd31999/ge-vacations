@@ -1,0 +1,581 @@
+part of 'main.dart';
+
+extension Forms on HomeState {
+  bool off(String d) =>
+      [5, 6].contains(DateTime.parse(d).weekday) || data['h'][d] != null;
+  List<String> working(String a, String b) {
+    final days = <String>[];
+    for (var d = DateTime.parse(a);
+        iso(d).compareTo(b) <= 0;
+        d = d.add(const Duration(days: 1))) {
+      if (!off(iso(d))) days.add(iso(d));
+    }
+    return days;
+  }
+
+  int minutes(String time) =>
+      int.parse(time.substring(0, 2)) * 60 + int.parse(time.substring(3));
+  List<num> totals(String start, [List? delta]) {
+    final date = DateTime.parse(start), now = DateTime.parse(today);
+    num annual =
+        today.compareTo('${date.year + 5}${start.substring(4)}') >= 0 ? 21 : 14;
+    if (date.year == now.year) {
+      final end = DateTime(now.year + 1);
+      annual = (1400 *
+                  end.difference(date).inDays /
+                  end.difference(DateTime(now.year)).inDays)
+              .floor() /
+          100;
+    }
+    return [annual + (delta?[0] ?? 0), 14 + (delta?[1] ?? 0)];
+  }
+
+  List<Widget> content() {
+    if (page == 4) return staffList();
+    if (page == 2) return calendar();
+    final list = rows.where((r) => (r['owner'] == uid) == (page != 3)).toList();
+    final result = <Widget>[];
+    if (page == 0) {
+      final values = totals(hire, data['adjust'][year]);
+      final used = [0, 0, 0];
+      for (final r in list.where((r) => r['status'] == 'ok')) {
+        int i = r['type'];
+        if (i < 2) {
+          used[i] +=
+              working(r['a'], r['b']).where((d) => d.startsWith(year)).length;
+        } else if (r['a'].startsWith(year)) {
+          used[2] += minutes(r['end']) - minutes(r['start']);
+        }
+      }
+      result.addAll(
+          [title('مرحبًا، ${name(uid).split(' ')[0]} 👋'), Text(today), gap]);
+      for (int i = 0; i < 3; i++) {
+        final n = i == 2 ? used[i] / 60 : (values[i] - used[i]).clamp(0, 9999);
+        result.add(Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: LinearGradient(
+                    colors: [colors[i].withOpacity(.13), Colors.white])),
+            child: Row(children: [
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(
+                        [
+                          'الإجازة السنوية',
+                          'الإجازة المرضية',
+                          'ساعات المغادرة'
+                        ][i],
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.bold)),
+                    Text(
+                        i == 2
+                            ? '${numText(n)} ساعة هذا العام'
+                            : '${numText(n)} متبقٍ من ${numText(values[i])} يوم',
+                        style: TextStyle(
+                            fontSize: 18,
+                            color: colors[i],
+                            fontWeight: FontWeight.bold))
+                  ])),
+              Icon(marks[i], size: 42, color: colors[i])
+            ])));
+      }
+      result.addAll([gap, title('أحدث الطلبات'), gap]);
+    }
+    if (list.isEmpty) result.add(info('لا توجد طلبات'));
+    if (page == 3)
+      list.sort((a, b) => (a['stage'] == uid && a['status'] == 'wait' ? 0 : 1)
+          .compareTo(b['stage'] == uid && b['status'] == 'wait' ? 0 : 1));
+    for (final r in list.take(page == 0 ? 5 : list.length)) {
+      int i = r['type'];
+      result.add(panel(ListTile(
+          onTap: () => detail(r),
+          leading: Icon(marks[i], color: colors[i]),
+          title: Text(types[i]),
+          subtitle: Text(page == 3 ? name(r['owner']) : r['a']),
+          trailing: Text(labels[r['status']]!,
+              style: TextStyle(
+                  color: r['status'] == 'ok'
+                      ? teal
+                      : r['status'] == 'no'
+                          ? Colors.red
+                          : colors[3])))));
+    }
+    return result;
+  }
+
+  void detail(J r) {
+    final mine = r['owner'] == uid;
+    void act(String action) =>
+        send({'action': action, 'id': r['id']}, close: true);
+    sheet(
+        types[r['type']],
+        (_) => [
+              info(
+                  '${name(r['owner'])} · ${labels[r['status']]}\n${r['a']}  —  ${r['b']}\n' +
+                      (r['type'] < 2
+                          ? 'أيام العمل · ${working(r["a"], r["b"]).length}'
+                          : '${r['start']} — ${r['end']}')),
+              gap,
+              Text(r['note'] ?? ''),
+              if (r['type'] == 1)
+                Text(r['extension'] == true
+                    ? 'تم تأكيد مستندات التمديد'
+                    : 'تم تأكيد توفر التقرير الطبي'),
+              for (final h in r['history'])
+                Text('${roles[h[3] ?? h[0]]} · ${labels[h[1]]} · ${h[2]}'),
+              if (r['status'] == 'wait') ...[
+                Text('بانتظار ${r['reviewer']}'),
+                gap,
+                if (mine)
+                  OutlinedButton(
+                      onPressed: () => act('cancel'),
+                      child: const Text('إلغاء الطلب')),
+                if (!mine && r['stage'] == uid) ...[
+                  FilledButton(
+                      onPressed: () => act('ok'), child: const Text('موافقة')),
+                  TextButton(
+                      onPressed: () => act('no'),
+                      child: const Text('رفض الطلب'))
+                ]
+              ]
+            ]);
+  }
+
+  Widget dateField(String label, String value, ValueChanged<String> change,
+          {bool past = false}) =>
+      OutlinedButton.icon(
+          onPressed: () async {
+            final d = await showDatePicker(
+                context: context,
+                initialDate: DateTime.parse(value),
+                firstDate: DateTime(past ? 1900 : 2000),
+                lastDate:
+                    past ? DateTime.parse(today) : DateTime(2035, 12, 31));
+            if (d != null) change(iso(d));
+          },
+          icon: const Icon(Icons.calendar_month),
+          label: Text('$label  $value'));
+  Widget timeField(String label, String value, ValueChanged<String> change) =>
+      OutlinedButton(
+          onPressed: () async {
+            final t = await showTimePicker(
+                context: context,
+                initialTime: TimeOfDay(
+                    hour: minutes(value) ~/ 60, minute: minutes(value) % 60));
+            if (t != null)
+              change(
+                  '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+          },
+          child: Text('$label  $value'));
+  void request([String? date]) {
+    var a = date ?? today,
+        b = iso(DateTime.parse(date ?? today).add(const Duration(days: 1))),
+        start = '09:00',
+        end = '10:00';
+    int type = 0;
+    bool report = false, extension = false;
+    final note = TextEditingController();
+    sheet('طلب جديد', (set) {
+      final hourly = type > 1;
+      final diff = DateTime.parse(b).difference(DateTime.parse(a)).inDays;
+      final count = hourly || diff < 0 || diff > 730 ? 0 : working(a, b).length;
+      String? issue;
+      if (hourly) {
+        if (minutes(end) <= minutes(start))
+          issue = 'يجب أن يكون وقت النهاية بعد وقت البداية';
+        else if (off(a)) issue = 'اختر يوم عمل';
+      } else if (diff < 0) {
+        issue = 'تاريخ النهاية يسبق البداية';
+      } else if (diff > 730) {
+        issue = 'الفترة طويلة جدًا';
+      } else if (count == 0 || type == 0 && count < 2) {
+        issue = type == 0 ? 'اختر يومي عمل على الأقل' : 'اختر يوم عمل';
+      }
+      return [
+        Wrap(spacing: 8, children: [
+          for (int i = 0; i < 4; i++)
+            ChoiceChip(
+                label: Text(types[i]),
+                selected: type == i,
+                onSelected: (_) => set(() {
+                      type = i;
+                      if (i == 1) b = a;
+                    }))
+        ]),
+        gap,
+        dateField(
+            hourly ? 'التاريخ' : 'من',
+            a,
+            (d) => set(() {
+                  a = d;
+                  if (b.compareTo(a) < 0)
+                    b = type == 0
+                        ? iso(DateTime.parse(d).add(const Duration(days: 1)))
+                        : d;
+                })),
+        if (!hourly)
+          dateField('إلى', b, (d) => set(() => b = d))
+        else ...[
+          timeField('المغادرة', start, (v) => set(() => start = v)),
+          timeField('العودة', end, (v) => set(() => end = v))
+        ],
+        gap,
+        info(issue ??
+            (hourly
+                ? 'المدة ${minutes(end) - minutes(start)} دقيقة'
+                : 'أيام العمل $count · العطل المستبعدة ${diff + 1 - count}')),
+        if (type == 1) ...[
+          CheckboxListTile(
+              value: report,
+              onChanged: (v) => set(() => report = v!),
+              title: const Text('لديّ تقرير طبي معتمد')),
+          CheckboxListTile(
+              value: extension,
+              onChanged: (v) => set(() => extension = v!),
+              title: const Text('تمديد بمستندات طبية معتمدة'))
+        ],
+        gap,
+        field(note, 'ملاحظة اختيارية'),
+        gap,
+        FilledButton(
+            onPressed: issue != null || type == 1 && !report
+                ? null
+                : () => send({
+                      'action': 'new',
+                      'a': a,
+                      'b': hourly ? a : b,
+                      'start': start,
+                      'end': end,
+                      'type': type,
+                      'note': note.text,
+                      'report': report ? 'on' : '',
+                      'extension': extension
+                    }, close: true),
+            child: const Text('إرسال الطلب'))
+      ];
+    });
+  }
+
+  List<Widget> calendar() {
+    final first = DateTime(month.year, month.month);
+    final end = DateTime(month.year, month.month + 1, 0);
+    final skip = (first.weekday + 1) % 7;
+    final h = data['h'] as J;
+    final holidays = h.keys
+        .where((key) => key.startsWith(iso(first).substring(0, 7)))
+        .toList()
+      ..sort();
+    void move(int n) =>
+        refreshUi(() => month = DateTime(month.year, month.month + n));
+    return [
+      panel(Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              IconButton(
+                  onPressed:
+                      first.isAfter(DateTime(2000)) ? () => move(-1) : null,
+                  icon: const Icon(Icons.chevron_left)),
+              title('${month.month} / ${month.year}'),
+              IconButton(
+                  onPressed: end.isBefore(DateTime(2035, 12, 31))
+                      ? () => move(1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right))
+            ]),
+            GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 7,
+                children: [
+                  for (final day in [
+                    'سبت',
+                    'أحد',
+                    'إثن',
+                    'ثلا',
+                    'أرب',
+                    'خمي',
+                    'جمع'
+                  ])
+                    Center(child: Text(day)),
+                  for (int i = 0; i < skip; i++) const SizedBox(),
+                  for (int i = 1; i <= end.day; i++)
+                    dayCell(iso(DateTime(month.year, month.month, i)), i)
+                ])
+          ]))),
+      info('الأخضر للطلبات المقبولة · البرتقالي للعطل الرسمية'),
+      gap,
+      title('العطل الرسمية'),
+      gap,
+      for (final d in holidays)
+        panel(ListTile(
+            title: Text(h[d]),
+            subtitle: Text(d),
+            onTap: role == 3 ? () => holiday(d) : null)),
+      if (holidays.isEmpty) const Text('لا توجد عطلات مسجلة لهذا الشهر'),
+      if (role == 3)
+        TextButton.icon(
+            onPressed: () => holiday(iso(first)),
+            icon: const Icon(Icons.add),
+            label: const Text('إضافة عطلة'))
+    ];
+  }
+
+  Widget dayCell(String d, int i) {
+    final approved = rows.where((r) =>
+        r['owner'] == uid &&
+        r['status'] == 'ok' &&
+        d.compareTo(r['a']) >= 0 &&
+        d.compareTo(r['b']) <= 0 &&
+        !off(d));
+    final official = data['h'][d] != null;
+    return InkWell(
+        onTap: () => sheet(
+            d,
+            (_) => [
+                  if (off(d))
+                    info(data['h'][d] ?? 'عطلة أسبوعية')
+                  else
+                    FilledButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          request(d);
+                        },
+                        child: const Text('طلب جديد')),
+                  for (final r in approved) Text(types[r['type']]),
+                  if (role == 3)
+                    TextButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          holiday(d);
+                        },
+                        child: const Text('إدارة العطلة'))
+                ]),
+        child: Container(
+            margin: const EdgeInsets.all(2),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: official
+                    ? Colors.orange.shade100
+                    : approved.isNotEmpty
+                        ? Colors.teal.shade100
+                        : null,
+                border: d == today ? Border.all(color: teal) : null),
+            child: Text('$i',
+                style: TextStyle(
+                    color: off(d) && !official ? Colors.grey : ink))));
+  }
+
+  void holiday(String date) {
+    final text = TextEditingController(text: data['h'][date]);
+    void save(String n) =>
+        send({'action': 'holiday', 'date': date, 'name': n}, close: true);
+    sheet(
+        'عطلة رسمية',
+        (set) => [
+              dateField(
+                  'التاريخ',
+                  date,
+                  (v) => set(() {
+                        date = v;
+                        text.text = data['h'][v] ?? '';
+                      })),
+              gap,
+              field(text, 'اسم العطلة'),
+              gap,
+              FilledButton(
+                  onPressed: () {
+                    if (text.text.trim().isNotEmpty) save(text.text);
+                  },
+                  child: const Text('حفظ')),
+              if (data['h'][date] != null)
+                TextButton(
+                    onPressed: () => save(''), child: const Text('حذف العطلة'))
+            ]);
+  }
+
+  List<Widget> staffList() => [
+        TextField(
+            onChanged: (v) => refreshUi(() => search = v.trim()),
+            decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'الاسم أو الرقم الوظيفي أو الدور')),
+        gap,
+        for (final x in staff)
+          if ('${x["number"]} ${x["name"]} ${roles[x["role"]]}'
+              .contains(search))
+            panel(ListTile(
+                onTap: () => staffDetail(x),
+                leading: CircleAvatar(child: Text(x['name'][0])),
+                title: Text(x['name']),
+                subtitle: Text('${x["number"]} · ${roles[x["role"]]}'),
+                trailing: Text(x['active'] ? 'نشط' : 'معطّل',
+                    style: TextStyle(color: x['active'] ? teal : Colors.grey))))
+      ];
+  J pair(J x) => {'id': x['id'], 'version': x['version']};
+  void staffDetail(J x) {
+    void next(VoidCallback action) {
+      Navigator.pop(context);
+      action();
+    }
+
+    sheet(
+        x['name'],
+        (_) => [
+              info(
+                  '${roles[x["role"]]} · ${x["number"]}\nالتعيين · ${x["hire"]}\nسنوية · ${x["remaining"][0]}    مرضية · ${x["remaining"][1]}'),
+              if (x['manager'] != null)
+                Text('المدير المباشر · ${staff[x["manager"]]["name"]}'),
+              if (x['project'] != null)
+                Text('مدير المشروع · ${staff[x["project"]]["name"]}'),
+              gap,
+              FilledButton(
+                  onPressed: () => next(() => editStaff(x)),
+                  child: const Text('تعديل البيانات')),
+              TextButton(
+                  onPressed: () => next(() => balance(x)),
+                  child: const Text('تعديل الأرصدة')),
+              TextButton(
+                  onPressed: () => next(() => reset(x)),
+                  child: const Text('تغيير الرمز السري')),
+              if (uid != x['id'])
+                TextButton(
+                    onPressed: () => next(() => sheet(
+                        'تأكيد تغيير حالة الحساب',
+                        (_) => [
+                              FilledButton(
+                                  onPressed: () => send(
+                                      {...pair(x), 'action': 'staffStatus'},
+                                      close: true),
+                                  child: Text(
+                                      '${x["active"] ? "تعطيل" : "تفعيل"} حساب ${x["name"]}'))
+                            ])),
+                    child: Text(x['active'] ? 'تعطيل الحساب' : 'تفعيل الحساب'))
+            ]);
+  }
+
+  void balance(J x) {
+    final delta = x['adjust'][year] ?? [0, 0];
+    final a = TextEditingController(text: '${delta[0]}'),
+        s = TextEditingController(text: '${delta[1]}');
+    sheet(
+        'تعديل رصيد $year',
+        (_) => [
+              info(
+                  'أدخل مجموع التعديل للسنة الحالية. استخدم رقمًا سالبًا للخصم وصفرًا لإلغاء التعديل.'),
+              gap,
+              field(a, 'السنوية بالأيام'),
+              gap,
+              field(s, 'المرضية بالأيام'),
+              gap,
+              FilledButton(
+                  onPressed: () => send({
+                        ...pair(x),
+                        'action': 'staffBalance',
+                        'year': year,
+                        'annual': int.tryParse(a.text),
+                        'sick': int.tryParse(s.text)
+                      }, close: true),
+                  child: const Text('حفظ التعديل'))
+            ]);
+  }
+
+  void reset(J x) {
+    final p = TextEditingController(), confirm = TextEditingController();
+    sheet(
+        'تغيير الرمز السري',
+        (set) => [
+              field(p, 'الرمز الجديد', secret: true),
+              gap,
+              field(confirm, 'تأكيد الرمز', secret: true),
+              gap,
+              FilledButton(
+                  onPressed: () {
+                    if (p.text != confirm.text) {
+                      message('الرمزان غير متطابقين');
+                      return;
+                    }
+                    send({...pair(x), 'action': 'staffPin', 'pin': p.text},
+                        close: true);
+                  },
+                  child: const Text('حفظ'))
+            ]);
+  }
+
+  void editStaff([J? x]) {
+    final person = TextEditingController(text: x?['name']),
+        number = TextEditingController(text: x?['number']),
+        password = TextEditingController();
+    String start = x?['hire'] ?? today;
+    int level = x?['role'] ?? 0;
+    int? manager = x?['manager'], project = x?['project'];
+    List<DropdownMenuItem<int>> options(int r) => [
+          for (final a in staff)
+            if (a['active'] && a['id'] != x?['id'] && a['role'] == r)
+              DropdownMenuItem<int>(
+                  value: a['id'], child: Text('${a['name']} · ${a['number']}'))
+        ];
+    sheet(x == null ? 'إضافة موظف' : 'تعديل بيانات الموظف', (set) {
+      Widget pick(String label, int? value, List<DropdownMenuItem<int>> items,
+              ValueChanged<int?>? changed) =>
+          DropdownButtonFormField<int>(
+              isExpanded: true,
+              decoration: InputDecoration(labelText: label),
+              items: items,
+              value: items.any((item) => item.value == value) ? value : null,
+              onChanged: changed);
+      return [
+        field(person, 'الاسم الكامل'),
+        gap,
+        field(number, 'الرقم الوظيفي', numeric: true),
+        gap,
+        dateField('التعيين', start, (v) => set(() => start = v), past: true),
+        gap,
+        pick(
+            'الدور',
+            level,
+            [
+              for (int i = 0; i < 4; i++)
+                DropdownMenuItem(value: i, child: Text(roles[i]))
+            ],
+            uid == x?['id'] ? null : (v) => set(() => level = v!)),
+        gap,
+        if (level == 0) ...[
+          pick('المدير المباشر', manager, options(1),
+              (v) => set(() => manager = v)),
+          gap
+        ],
+        if (level != 2) ...[
+          pick('مدير المشروع', project, options(2),
+              (v) => set(() => project = v)),
+          gap
+        ],
+        if (x == null) ...[
+          field(password, 'الرمز السري · 6 خانات على الأقل', secret: true),
+          gap
+        ],
+        info(
+            'الاستحقاق الأساسي · سنوية ${numText(totals(start).first)} يوم · مرضية 14 يوم'),
+        gap,
+        FilledButton(
+            onPressed: () => send({
+                  if (x != null) ...pair(x),
+                  'action': x == null ? 'staffAdd' : 'staffEdit',
+                  'name': person.text,
+                  'number': number.text,
+                  'role': level,
+                  'manager': manager,
+                  'project': project,
+                  'hire': start,
+                  'pin': password.text
+                }, close: true),
+            child: const Text('حفظ البيانات'))
+      ];
+    });
+  }
+}

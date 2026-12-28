@@ -1,0 +1,25 @@
+name: ge_vacations
+description: GE vacations for Golden Electronics on iOS
+publish_to: none
+version: 1.2.0+4
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/golden.png
+    - assets/icon-192.png
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/regular.ttf
+        - asset: assets/bold.ttf
+          weight: 700
