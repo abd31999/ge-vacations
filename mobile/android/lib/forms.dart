@@ -30,7 +30,89 @@ extension Forms on HomeState {
     return [annual + (delta?[0] ?? 0), 14 + (delta?[1] ?? 0)];
   }
 
+  List<Widget> reports() {
+    final report = data['report'];
+    if (report == null) return [info('تعذّر تحميل التقارير. حدّث الصفحة.')];
+    final people = (report['people'] as List).cast<J>();
+    const labels = ['الموظفون', 'إجازة', 'مغادرة', 'طلبات معلّقة'];
+    bool matches(J x, int i) =>
+        i == 0 || (i == 3 ? x['pending'] > 0 : x['status'] == labels[i]);
+    final visible = people
+        .where((x) =>
+            matches(x, reportFilter) &&
+            "${x['name']} ${x['number']}".contains(search))
+        .toList();
+    return [
+      title(role == 3 ? 'حالة الشركة اليوم' : 'حالة الفريق اليوم'),
+      Text('$today · توقيت عمّان'),
+      gap,
+      if (report['holiday'] != '') info(report['holiday']),
+      for (int k = 0; k < 4; k += 2)
+        Row(children: [
+          for (int i = k; i < k + 2; i++)
+            Expanded(
+                child: Card(
+                    color: reportFilter == i ? teal : Colors.white,
+                    child: InkWell(
+                        onTap: () => refreshUi(() => reportFilter = i),
+                        child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(children: [
+                              Text(labels[i],
+                                  style: TextStyle(
+                                      color: reportFilter == i
+                                          ? Colors.white
+                                          : ink)),
+                              Text(
+                                  (i == 3
+                                          ? people.fold<int>(
+                                              0,
+                                              (n, x) =>
+                                                  n + (x['pending'] as int))
+                                          : people
+                                              .where((x) => matches(x, i))
+                                              .length)
+                                      .toString(),
+                                  style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.bold,
+                                      color: reportFilter == i
+                                          ? Colors.white
+                                          : teal))
+                            ])))))
+        ]),
+      gap,
+      const Text(
+          'الطلبات المعلّقة تشمل كل التواريخ. يعرض التقرير الطلبات ولا يثبت الحضور.'),
+      gap,
+      TextField(
+          onChanged: (v) => refreshUi(() => search = v.trim()),
+          decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              labelText: 'الاسم أو الرقم الوظيفي')),
+      gap,
+      if (visible.isEmpty) info('لا توجد نتائج'),
+      for (final x in visible)
+        Card(
+            color: Colors.white,
+            child: ListTile(
+                title: Text(x['name']),
+                subtitle: Text(
+                    "${roles[x['role']]} · ${x['number']}\nطلبات معلّقة ${x['pending']}" +
+                        ((x['slots'] as List).isEmpty
+                            ? ''
+                            : '\n' + x['slots'].join(' • '))),
+                trailing: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(x['status'],
+                      style: const TextStyle(
+                          color: teal, fontWeight: FontWeight.bold))
+                ]),
+                isThreeLine: true)),
+    ];
+  }
+
   List<Widget> content() {
+    if (role > 0 && page == (role == 3 ? 5 : 4)) return reports();
     if (page == 4) return staffList();
     if (page == 2) return calendar();
     final list = rows.where((r) => (r['owner'] == uid) == (page != 3)).toList();

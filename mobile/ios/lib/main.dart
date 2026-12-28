@@ -94,7 +94,7 @@ class HomeState extends State<Home> {
   final employee = TextEditingController(), pin = TextEditingController();
   J data = {};
   String token = '', error = '', search = '';
-  int page = 0;
+  int page = 0, reportFilter = 0;
   bool busy = false, hide = true;
   DateTime month = DateTime.now();
   int get uid => data['u'];
@@ -287,14 +287,16 @@ class HomeState extends State<Home> {
       'طلباتي',
       'التقويم',
       if (role > 0) 'الموافقات',
-      if (role == 3) 'الموظفون'
+      if (role == 3) 'الموظفون',
+      if (role > 0) 'التقارير'
     ];
-    const icons = [
+    final icons = [
       Icons.home_outlined,
       Icons.description_outlined,
       Icons.calendar_month_outlined,
       Icons.fact_check_outlined,
-      Icons.people_outline
+      if (role == 3) Icons.people_outline,
+      Icons.bar_chart_outlined
     ];
     return Scaffold(
         appBar: AppBar(
@@ -345,27 +347,33 @@ class HomeState extends State<Home> {
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 94),
                       children: content())))
         ]),
-        floatingActionButton: page == 3
-            ? null
-            : FloatingActionButton.extended(
-                onPressed: () => page == 4 ? editStaff() : request(),
-                backgroundColor: teal,
-                foregroundColor: Colors.white,
-                icon: const Icon(Icons.add),
-                label: Text(page == 4 ? 'إضافة موظف' : 'طلب جديد')),
-        bottomNavigationBar: NavigationBar(
-            height: 68,
-            selectedIndex: page,
-            onDestinationSelected: (i) {
-              setState(() {
-                page = i;
-                search = '';
-              });
-              send({});
-            },
-            destinations: [
-              for (int i = 0; i < pages.length; i++)
-                NavigationDestination(icon: Icon(icons[i]), label: pages[i])
-            ]));
+        floatingActionButton:
+            page == 3 || (role > 0 && page == pages.length - 1)
+                ? null
+                : FloatingActionButton.extended(
+                    onPressed: () => page == 4 ? editStaff() : request(),
+                    backgroundColor: teal,
+                    foregroundColor: Colors.white,
+                    icon: const Icon(Icons.add),
+                    label: Text(page == 4 ? 'إضافة موظف' : 'طلب جديد')),
+        bottomNavigationBar: NavigationBarTheme(
+            data: NavigationBarThemeData(
+                labelTextStyle: WidgetStatePropertyAll(
+                    TextStyle(fontSize: pages.length > 5 ? 10 : 12))),
+            child: NavigationBar(
+                height: 68,
+                selectedIndex: page,
+                onDestinationSelected: (i) {
+                  setState(() {
+                    page = i;
+                    reportFilter = 0;
+                    search = '';
+                  });
+                  send({});
+                },
+                destinations: [
+                  for (int i = 0; i < pages.length; i++)
+                    NavigationDestination(icon: Icon(icons[i]), label: pages[i])
+                ])));
   }
 }

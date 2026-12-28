@@ -72,7 +72,7 @@ async function api(data={}){
  document.body.classList.remove('signed-out')
  state=result;u=state.u;
  if(data.id===u&&['staffPin','staffEdit'].includes(data.action))return signIn('تم حفظ التغييرات. سجّل الدخول مجددًا.')
- if(page===4&&!state.staff)page=0
+ if((page===4&&!state.staff)||(page===5&&!state.report))page=0
  month??=state.today.slice(0,7)+'-01'
  dlg.close();render()
  if(data.action&&data.action!=='login')toast(data.action==='new'?'تم إرسال الطلب للمراجعة':'تم حفظ التغييرات')
@@ -85,14 +85,15 @@ async function api(data={}){
  else toast(message)}
 }
 const staffPage=staffUI({getState:()=>state,modal,api,icon,escape,icons})
-const nav=['الرئيسية','طلباتي','التقويم','الموافقات','الموظفون']
+const nav=['الرئيسية','طلباتي','التقويم','الموافقات','الموظفون','التقارير']
 function render(){
  const t=state.today
  $('header').innerHTML=`<div><button class="brand" onclick="go(0)"><img width="46" height="46" src="/icon.svg" alt=""><span dir="ltr">GE vacations<small>Golden Electronics</small></span></button>
- <nav>${nav.slice(0,state.role===3?5:state.role?4:3).map((n,i)=>`<button onclick="go(${i})" class="${page===i?'on':''}">${icon(['layout-dashboard','files','calendar-days','list-checks','users'][i])}${n}</button>`).join('')}</nav>
+ <nav>${nav.map((n,i)=>i===4&&!state.staff||i===5&&!state.report||i===3&&!state.role?'':`<button onclick="go(${i})" class="${page===i?'on':''}">${icon(['layout-dashboard','files','calendar-days','list-checks','users','chart-column'][i])}${n}</button>`).join('')}</nav>
  <button id="install" aria-label="تثبيت التطبيق" onclick="installApp()">${icon('download')}<span>تثبيت</span></button><button aria-label="الإشعارات" class="bell" onclick="notifications()">${icon('bell')}</button><button class="profile" onclick="account()">${u?`<span class="avatar c0">${me()[0][0]}</span>`:'<img src="/avatar.jpg" alt="أحمد">'}<div>${me()[0]}<small>${roles[state.role]}</small></div>${icon('chevron-down')}</button></div>`
  $('main').innerHTML=`<div class="row welcome"><div><h1>${page===4?'إدارة الموظفين':page?nav[page]:'مرحباً، '+me()[0].split(' ')[0]+' 👋'}</h1><p class="flex">${icon('calendar-days')}${fmt(t,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div><button class="primary" onclick="${page===4?'editStaff()':'requestForm()'}">${icon('plus')}${page===4?'إضافة موظف':'طلب جديد'}</button></div>`+
- (page===0?cards()+`<div class="bottom">${table()}${calendar()}</div>`:page===2?calendar():page===4?staffPage():table())
+ (page===0?cards()+`<div class="bottom">${table()}${calendar()}</div>`:page===2?calendar():page===4?staffPage():page===5?reports():table())
+ if(page===5)bindReport()
  icons()
 }
 function cards(){
@@ -182,3 +183,38 @@ window.installApp=async()=>{
  }
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+
+function reports(){
+ const {people,holiday}=state.report
+ const groups=['الموظفون','إجازة','مغادرة','طلبات معلّقة']
+ const matches=(x,i)=>!i||(i===3?x.pending>0:x.status===groups[i])
+ const counts=groups.map((_,i)=>i===3?people.reduce((n,x)=>n+x.pending,0):people.filter(x=>matches(x,i)).length)
+ return `<section class="report">
+ <div class="row"><h2>${state.role===3?'حالة الشركة اليوم':'حالة الفريق اليوم'}</h2><button class="link" onclick="go(5)">${icon('refresh-cw')} تحديث</button></div>
+ ${holiday?`<p class="chip wait">${escape(holiday)}</p>`:''}
+ <div class="metrics">${groups.map((label,i)=>`<button class="panel c${i}" data-group="${i}" aria-pressed="${i===0}"><span class="icon">${icon(['users','tree-palm','clock-3','hourglass'][i])}</span><span>${label}<strong>${counts[i]}</strong></span></button>`).join('')}</div>
+ <small>حسب توقيت عمّان. تشمل الطلبات المعلّقة كل التواريخ. يعرض التقرير الطلبات ولا يثبت الحضور.</small>
+ <div class="panel roster"><div class="row"><h2>الموظفون</h2><input type="search" id="findPerson" placeholder="الاسم أو الرقم الوظيفي" aria-label="الاسم أو الرقم الوظيفي"></div>
+ <div id="results" aria-live="polite"></div></div></section>`
+}
+function bindReport(){
+ let group=0
+ const input=$('#findPerson')
+ function draw(){
+  const q=input.value.trim().toLowerCase()
+  const list=state.report.people.filter(x=>(!group||(group===3?x.pending>0:x.status===['','إجازة','مغادرة'][group]))&&(x.name+' '+x.number).toLowerCase().includes(q))
+  $('#results').innerHTML=list.map(x=>`<div class="person">
+  <div><b>${escape(x.name)}</b><small>${roles[x.role]} · ${escape(x.number)}</small></div>
+  <div><span class="chip ${x.status==='إجازة'||x.status==='مغادرة'?'ok':''}">${escape(x.status)}</span>
+  ${x.slots.map(slot=>`<small dir="ltr">${escape(slot)}</small>`).join('')}</div>
+  <span class="chip ${x.pending?'wait':''}">طلبات معلّقة · ${x.pending}</span></div>`).join('')||'<p class="empty">لا توجد نتائج</p>'
+ }
+ input.oninput=draw
+ const buttons=document.querySelectorAll('[data-group]')
+ for(const button of buttons)button.onclick=()=>{
+  group=Number(button.dataset.group)
+  for(const b of buttons)b.setAttribute('aria-pressed',String(b===button))
+  draw()
+ }
+ draw()
+}

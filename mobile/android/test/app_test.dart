@@ -13,14 +13,28 @@ void main() {
       return {
         'u': u,
         'role': u,
+        if (gm)
+          'report': {
+            'holiday': '',
+            'people': [
+              <String, dynamic>{
+                'name': 'موظف الفريق',
+                'number': '1001',
+                'role': 0,
+                'status': 'إجازة',
+                'pending': 1,
+                'slots': []
+              }
+            ]
+          },
         'today': '2026-12-28',
         'users': {
           '$u': ['أحمد الخطيب', '2018-01-01']
         },
         'employee': '1001',
-        'adjust': <String,dynamic>{},
+        'adjust': <String, dynamic>{},
         'rows': [],
-        'h': <String,dynamic>{},
+        'h': <String, dynamic>{},
         'staff': [
           {'id': 0, 'name': 'موظف', 'role': 0, 'active': true, 'number': '1001'}
         ]
@@ -58,6 +72,10 @@ void main() {
     await tap('تسجيل الخروج');
     gm = true;
     await tap('تسجيل الدخول');
+    await tap('التقارير');
+    expect(find.text('موظف الفريق'), findsOneWidget);
+    await tap('مغادرة');
+    expect(find.text('لا توجد نتائج'), findsOneWidget);
     await tap('الموظفون');
     await tap('إضافة موظف');
     expect(find.text('الاسم الكامل'), findsOneWidget);

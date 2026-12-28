@@ -1,3 +1,4 @@
+import {teamReport} from './reports.mjs'
 import {migrate,manage,directory,route} from './staff.mjs'
 import {authentication} from './auth.mjs'
 import {init,load,save} from './store.mjs'
@@ -51,7 +52,8 @@ function act(s,u,p){
  const visible=rows.filter(r=>r.owner===u||r.stage===u||r.history.some(v=>v[0]===u))
  const people=Object.fromEntries(visible.map(r=>[r.owner,[staff[r.owner].name]]))
  people[u]=[me.name,me.hire]
- return {users:people,h,today:today(),rows:visible.map(r=>({...r,reviewer:staff[r.stage]?.name})),u,
+ const date=today()
+ return {users:people,h,today:date,report:teamReport(s,u,date),rows:visible.map(r=>({...r,reviewer:staff[r.stage]?.name})),u,
   employee:me.number,role:me.role,adjust:me.adjust,staff:me.role===3?directory(s,today()):undefined}
 }
 createServer(async(req,res)=>{
