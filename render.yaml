@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: ge-vacations-pilot
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: node --check server.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: GE_ACCESS
+        sync: false
+      - key: PINS
+        sync: false

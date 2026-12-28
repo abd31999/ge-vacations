@@ -1,0 +1,91 @@
+import {migrate,manage,directory,route} from './staff.mjs'
+import {authentication} from './auth.mjs'
+import {init,load,save} from './store.mjs'
+import {createServer} from 'node:http'
+import {readFileSync} from 'node:fs'
+import {valid,check,off,shift,days} from './public/rules.mjs'
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Amman'}).format(new Date())
+const users=[['أحمد الخطيب','2019-04-01'],['ليلى منصور','2023-02-01'],['عمر خالد','2022-05-01'],['سارة علي','2015-03-01']]
+const numbers=['1001','1002','1003','1004']
+const authenticate=authentication()
+function seed(){
+ const h=JSON.parse(readFileSync('holidays.json')),rows=[]
+ const pins=process.env.PINS?.split(',')
+ if(!pins||pins.length!==4||new Set(pins).size!==4||pins.some(v=>v.length<10))throw Error('Four unique pilot codes required')
+ const state={rows,h}
+ migrate(state,users,numbers,pins)
+ return state
+}
+if(!await load())await init(seed())
+function act(s,u,p){
+ const {rows,h,staff}=s,me=staff[u]
+ if(p.action?.startsWith('staff')){
+  manage(s,u,p,today())
+ }else if(p.action==='holiday'){
+ if(me.role!==3||!valid(p.date)||typeof p.name!=='string'||p.name.length>70)throw 'تعذر تعديل العطلة'
+ if(p.name.trim())h[p.date]=p.name.trim()
+ else delete h[p.date]
+ }else if(p.action==='new'){
+ const {a,b,type}=p,start=type>1?p.start:'',end=type>1?p.end:''
+ const r={a,b,type,start,end,extension:p.extension===true&&type===1,note:String(p.note||'').slice(0,500),owner:u,id:1001+rows.length,status:'wait',history:[]}
+ r.stage=route(staff,r)
+ const err=check(r,rows.filter(x=>x.owner===u),h,me.hire,me.adjust)
+ if(err)throw err
+ if(type===1&&p.report!=='on')throw 'يرجى تأكيد توفر التقرير الطبي'
+ rows.unshift(r)
+ }else if(p.action){
+ const r=rows.find(x=>x.id===p.id)
+ if(!r||r.status!=='wait')throw 'الطلب غير متاح'
+ if(p.action==='cancel'&&r.owner===u)r.status='cancel'
+ else if(r.stage===u&&u!==r.owner&&['ok','no'].includes(p.action)){
+ if(p.action==='ok'){
+ const err=check(r,rows.filter(x=>x.owner===r.owner&&x!==r),h,staff[r.owner].hire,staff[r.owner].adjust)
+ if(err)throw err
+ if(me.role===3||staff[r.owner].role===3)r.status='ok'
+ }else r.status='no'
+ r.history.push([u,p.action,today(),me.role])
+ if(r.status==='wait')r.stage=route(staff,r)
+ }else throw 'لا تملك صلاحية تنفيذ الإجراء'
+ }
+
+ const visible=rows.filter(r=>r.owner===u||r.stage===u||r.history.some(v=>v[0]===u))
+ const people=Object.fromEntries(visible.map(r=>[r.owner,[staff[r.owner].name]]))
+ people[u]=[me.name,me.hire]
+ return {users:people,h,today:today(),rows:visible.map(r=>({...r,reviewer:staff[r.stage]?.name})),u,
+  employee:me.number,role:me.role,adjust:me.adjust,staff:me.role===3?directory(s,today()):undefined}
+}
+createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store')
+ try{
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('X-Robots-Tag','noindex, nofollow')
+ res.setHeader('X-Frame-Options','DENY')
+ res.setHeader('Referrer-Policy','no-referrer')
+ if(req.url==='/healthz')return res.end('ok')
+ if(req.url==='/api'&&req.method==='POST'){
+ if(!req.headers['content-type']?.startsWith('application/json'))throw 'صيغة الطلب غير مدعومة'
+ req.setEncoding('utf8')
+ let body=''
+ for await(const chunk of req){body+=chunk;if(body.length>10000)throw 'طلب كبير'}
+ const p=JSON.parse(body)
+ const snapshot=await load()
+ if(!snapshot)throw Error('Storage unavailable')
+ const {payload:s,revision}=snapshot
+ const {u,session,until}=authenticate(req,res,p,s.staff)
+ res.setHeader('Content-Type','application/json')
+ if(p.action==='logout')return res.end('{}')
+ const data=act(s,u,session?{}:p)
+ if(!session&&p.action&&!await save(s,revision)){
+  res.statusCode=409
+  throw 'تغيرت البيانات أثناء الحفظ، حدّث الصفحة ثم أعد المحاولة'
+ }
+ res.end(JSON.stringify({...data,session,until}))
+ }else{
+ const path=req.url==='/'?'index.html':req.url.slice(1)
+ if(!/^[\w.-]+\.(html|png|webmanifest|woff2|jpg|js|mjs|css|svg)$/.test(path))throw Error()
+ const data=readFileSync('public/'+path)
+ res.setHeader('Content-Type',({png:'image/png',webmanifest:'application/manifest+json',js:'text/javascript',mjs:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg',svg:'image/svg+xml',woff2:'font/woff2'})[path.split('.').pop()]+'; charset=utf-8')
+ res.end(data)
+ }
+ }catch(e){res.statusCode=res.statusCode>=400?res.statusCode:400;res.end(typeof e==='string'?e:'تعذّر تنفيذ الطلب')}
+}).listen(process.env.PORT||3000,'0.0.0.0')

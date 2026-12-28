@@ -1,0 +1,6 @@
+.env*
+*.db*
+*.p12
+*.key
+*.zip
+node_modules

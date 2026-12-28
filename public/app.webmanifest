@@ -1,0 +1,9 @@
+{
+ "id":"/","name":"GE vacations","short_name":"GE vacations","description":"بوابة موظفي Golden Electronics لتقديم طلبات الإجازات والمغادرات ومتابعة الموافقات والأرصدة",
+ "lang":"ar","dir":"rtl","scope":"/","start_url":"/","display":"standalone",
+ "background_color":"#f7f7f2","theme_color":"#235440",
+ "icons":[
+ {"src":"/icon-192.png","sizes":"192x192","type":"image/png"},
+ {"src":"/icon-512.png","sizes":"512x512","type":"image/png"},
+ {"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]
+}
