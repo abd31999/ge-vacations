@@ -171,9 +171,9 @@ window.installApp=async()=>{
   pendingInstall=null
   try{await prompt.prompt();if((await prompt.userChoice).outcome==='accepted')installed();return}catch{}
  }
- modal('تثبيت GE vacations على الهاتف',`<div class="detail"><b>آيفون</b><p>افتح الرابط في Safari واضغط على مشاركة، ثم اختر «إضافة إلى الشاشة الرئيسية» وأكّد الإضافة.</p></div>
+ modal('تثبيت GE vacations على الهاتف',`<div class="detail"><b>آيفون</b><p>افتح الرابط في Safari واضغط على «مشاركة» ثم «إضافة إلى الشاشة الرئيسية». فعّل «فتح كتطبيق ويب» إذا ظهر الخيار، ثم اضغط على «إضافة».</p></div>
  <div class="detail"><b>أندرويد</b><p>افتح الرابط في Chrome، واضغط على قائمة النقاط الثلاث ثم «إضافة إلى الشاشة الرئيسية» واختر «تثبيت».</p></div>
- <small>افتح الرابط في متصفح الهاتف مباشرة وسجّل الدخول بالحساب الذي يملك المعاينة.</small>
+ <small>افتح GE vacations من الشاشة الرئيسية وسجّل الدخول برقمك الوظيفي ورمز الدخول. يتطلب التطبيق اتصالًا بالإنترنت.</small>
  <button class="primary" id="copy">نسخ رابط التطبيق</button>`)
  $('#copy').onclick=async()=>{
  const url=location.origin+'/'
