@@ -1,6 +1,6 @@
 export const dayText=value=>value.toFixed(3)
 export const names=['إجازة سنوية','إجازة مرضية','مغادرة','مغادرة مرضية','إجازة أمومة']
-export const roles=['موظف','مدير','مدير مشروع','مدير عام']
+export const roles=['موظف','مدير','مدير مشروع','مدير عام','مسؤول النظام']
 export const iso=d=>new Date(d).toISOString().slice(0,10)
 export const shift=(d,n)=>iso(Date.parse(d)+86400000*n)
 export const valid=d=>typeof d==='string'&&/^20\d\d-\d\d-\d\d$/.test(d)&&isFinite(Date.parse(d))&&iso(d)===d
@@ -15,10 +15,10 @@ export function amman(now=new Date()){
  return {date:p.year+'-'+p.month+'-'+p.day,minute:+p.hour*60 + +p.minute}
 }
 // Earn by scheduled minutes. Use the same work calendar in the numerator and denominator.
-export function accrual(hire,d,h={},minute=1020){
+export function accrual(hire,d,h={},minute=1440){
  const year=d.slice(0,4), schedule=days(year+'-01-01',year+'-12-31',h)
  const total=schedule.length*480
- const elapsed=schedule.reduce((n,x)=>n+(x<hire||x>d?0:x<d?480:Math.min(480,Math.max(0,minute-540))),0)
+ const elapsed=schedule.reduce((n,x)=>n+(x<hire||x>d?0:x<d?480:Math.min(480,Math.max(0,minute/3))),0)
  const annual=rate(hire,d)
  return {annual,total,elapsed,earned:total?annual*elapsed/total:0}
 }
@@ -29,7 +29,7 @@ export function days(a,b,h){
  return out
 }
 export function duration(r){
- return Math.max(0,Math.min(minutes(r.end),1020)-Math.max(minutes(r.start),540))
+ return Math.max(0,minutes(r.end)-minutes(r.start))
 }
 export function charge(r){
  const n=duration(r)
@@ -52,7 +52,7 @@ export function usage(rows,h,year){
 export function ledger(rows,h,hire,adjust={},clock=amman(),year=clock.date.slice(0,4)){
  const current=clock.date.slice(0,4)
  const end=year===current?clock.date:year+'-12-31'
- const accrued=year>current?0:accrual(hire,end,h,year===current?clock.minute:1020).earned
+ const accrued=year>current?0:accrual(hire,end,h,year===current?clock.minute:1440).earned
  const [annual,sick]=adjust[year]||[0,0]
  const earned=accrued+(year>current?0:annual)
  const used=usage(rows,h,year)
@@ -63,14 +63,14 @@ export function ledger(rows,h,hire,adjust={},clock=amman(),year=clock.date.slice
   if(priorUsed>0)carry=ledger(rows,h,hire,adjust,clock,previous).toCarry
   else {
    const prior=previous===current?clock.date:previous+'-12-31'
-   carry=Math.max(0,accrual(hire,prior,h,previous===current?clock.minute:1020).earned+(adjust[previous]?.[0]||0))
+   carry=Math.max(0,accrual(hire,prior,h,previous===current?clock.minute:1440).earned+(adjust[previous]?.[0]||0))
   }
  }
  const carryLeft=Math.max(0,carry-used[0])
  const balance=earned+carry-used[0]
  return {earned,carry,carryLeft,used,balance,sick:14+sick-used[1],toCarry:Math.max(0,Math.min(earned,balance))}
 }
-export function allowance(hire,d,adjust={},h={},minute=1020){
+export function allowance(hire,d,adjust={},h={},minute=1440){
  const delta=adjust[d.slice(0,4)]||[0,0]
  return [quota(hire,d,h,minute)+delta[0],14+delta[1]]
 }
@@ -90,7 +90,7 @@ export function check(r,rows,h,hire,adjust={},clock=amman()){
  if(hourly(type)){
  if(a!==b||![start,end].every(t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))return 'حدّد وقت المغادرة والعودة في اليوم نفسه'
  if(end<=start)return 'يجب أن يكون وقت النهاية بعد وقت البداية'
- if(!duration(r))return 'المغادرة خارج الدوام المقرر من 09:00 إلى 17:00'
+ if(duration(r)>480)return 'لا تتجاوز المغادرة 8 ساعات في يوم العمل'
  }
  const ds=days(a,b,h)
  if(!ds.length)return 'لا توجد أيام عمل في الفترة المختارة'

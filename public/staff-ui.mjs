@@ -1,7 +1,7 @@
 import {dayText,roles,quota,validHire,allowance} from './rules.mjs'
 export function staffUI({getState,modal,api,icon,escape,icons}){
  const $=s=>document.querySelector(s)
- const find=id=>getState().staff[id]
+ const find=id=>getState().staff.find(x=>x.id===id)
  const pair=x=>({id:x.id,version:x.version})
  const norm=v=>v.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15))
  function results(term=''){
@@ -26,6 +26,7 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   <button onclick="editStaff(${id})">${icon('user-pen')}تعديل البيانات</button>
   <button onclick="adjustStaff(${id})">${icon('calendar-cog')}تعديل الأرصدة</button>
   <button onclick="resetStaff(${id})">${icon('key-round')}إعادة تعيين الرمز السري</button>
+  <button class="danger" onclick="removeStaff(${id})">حذف الموظف</button>
   ${id!==getState().u?`<button class="${x.active?'danger':'primary'}" onclick="statusStaff(${id})">${x.active?'تعطيل':'تفعيل'} الحساب</button>`:''}`)
  }
  const pinField='<label>الرمز السري الجديد<input type="password" name="pin" autocomplete="new-password" required minlength="6" maxlength="100" placeholder="6 أحرف أو أرقام على الأقل"></label>'
@@ -36,14 +37,14 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   <label>الاسم الكامل<input name="name" required maxlength="80" value="${escape(x.name||'')}"></label>
   <div class="fields"><label>الرقم الوظيفي<input name="number" inputmode="numeric" required maxlength="20" value="${x.number||''}"></label>
   <label>تاريخ التعيين<input type="date" required name="hire" max="${s.today}" value="${x.hire||s.today}"></label></div>
-  <label>الدور الوظيفي<select name="role" ${id===s.u?'disabled':''}>${roles.map((n,i)=>`<option value="${i}" ${x.role===i?'selected':''}>${n}</option>`).join('')}</select></label>
+  <label>الدور الوظيفي<select name="role" ${id===s.u?'disabled':''}>${roles.slice(0,4).map((n,i)=>`<option value="${i}" ${x.role===i?'selected':''}>${n}</option>`).join('')}</select></label>
   <label>المدير المباشر<select name="manager"><option value="">اختر المدير</option>${select(1,x.manager)}</select></label>
   <label>مدير المشروع<select name="project"><option value="">اختر مدير المشروع</option>${select(2,x.project)}</select></label>
   ${add?pinField:''}<div class="hint" id="autoBalance"></div>
   <button class="primary">${add?'إضافة الموظف':'حفظ التعديلات'}</button></form>`)
   const f=$('#staffForm'),el=f.elements
   function update(){
-   for(const [k,needed] of [['manager',el.role.value==='0'],['project',el.role.value!=='2']]){
+   for(const [k,needed] of [['manager',el.role.value==='2'],['project',el.role.value==='0']]){
     el[k].parentElement.hidden=!needed
     el[k].required=needed
    }
@@ -86,6 +87,11 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   modal(verb+' الحساب',`<p>هل تريد ${verb} حساب ${escape(x.name)}؟</p><button class="${x.active?'danger':'primary'}" id="confirmStatus">تأكيد ${verb} الحساب</button>`)
   $('#confirmStatus').onclick=()=>api({action:'staffStatus',...pair(x)})
  }
- Object.assign(window,{staffDetails,editStaff,adjustStaff,resetStaff,statusStaff,staffSearch:term=>{$('#staffList').innerHTML=results(term);icons()}})
+ function removeStaff(id){
+  const x=find(id)
+  modal('حذف الموظف',`<p>سيُحذف حساب ${escape(x.name)} من الدليل ويُمنع دخوله مع حفظ السجل السابق. لا يمكن التراجع من التطبيق.</p><button class="danger" id="deleteStaff">تأكيد الحذف</button>`)
+  $('#deleteStaff').onclick=()=>api({action:'staffDelete',...pair(x)})
+ }
+ Object.assign(window,{removeStaff,staffDetails,editStaff,adjustStaff,resetStaff,statusStaff,staffSearch:term=>{$('#staffList').innerHTML=results(term);icons()}})
  return page
 }

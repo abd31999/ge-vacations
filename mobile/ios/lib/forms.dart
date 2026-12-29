@@ -15,10 +15,7 @@ extension Forms on HomeState {
 
   int minutes(String time) =>
       int.parse(time.substring(0, 2)) * 60 + int.parse(time.substring(3));
-  int withinShift(String start, String end) =>
-      (minutes(end).clamp(540, 1020) - minutes(start).clamp(540, 1020))
-          .clamp(0, 480)
-          .toInt();
+  int withinShift(String start, String end) => minutes(end) - minutes(start);
   String chargeLabel(int type, int duration) {
     final pool = type == 2 ? 'السنوية' : 'المرضية';
     return 'يُخصم ${dayText(duration > 180 ? 1 : duration / 480)} يوم من $pool';
@@ -32,14 +29,14 @@ extension Forms on HomeState {
   List<num> totals(String start, [List? delta]) {
     final schedule = working('$year-01-01', '$year-12-31');
     final total = schedule.length * 480;
-    final elapsed = schedule.fold<int>(
+    final elapsed = schedule.fold<num>(
         0,
         (n, d) =>
             n +
             (d.compareTo(start) < 0 || d.compareTo(today) > 0
                 ? 0
                 : d == today
-                    ? (clockMinute - 540).clamp(0, 480).toInt()
+                    ? (clockMinute / 3).clamp(0, 480)
                     : 480));
     final earned = total == 0 ? 0 : annualRate(start) * elapsed / total;
     return [earned + (delta?[0] ?? 0), 14 + (delta?[1] ?? 0)];
@@ -51,15 +48,69 @@ extension Forms on HomeState {
     final people = (report['people'] as List).cast<J>();
     const labels = ['الموظفون', 'إجازة', 'مغادرة', 'طلبات معلّقة'];
     bool matches(J x, int i) =>
-        i == 0 || (i == 3 ? x['pending'] > 0 : x['status'] == labels[i]);
+        i == 0 ||
+        (i == 3
+            ? x['pending'] > 0
+            : i == 1
+                ? x['leave'] > 0
+                : x['exits'] > 0);
     final visible = people
         .where((x) =>
             matches(x, reportFilter) &&
             "${x['name']} ${x['number']}".contains(search))
         .toList();
     return [
-      title(role == 3 ? 'حالة الشركة اليوم' : 'حالة الفريق اليوم'),
-      Text('$today · توقيت عمّان'),
+      title(role == 3 ? 'إجازات المديرين ومديري المشاريع' : 'تقرير الفريق'),
+      Wrap(spacing: 6, children: [
+        for (final item in const {
+          'today': 'اليوم',
+          'week': 'هذا الأسبوع',
+          'month': 'هذا الشهر',
+          'custom': 'فترة محددة'
+        }.entries)
+          ChoiceChip(
+              label: Text(item.value),
+              selected: report['period'] == item.key,
+              onSelected: (_) async {
+                final range = <String, dynamic>{'period': item.key};
+                if (item.key == 'custom') {
+                  final picked = await showDateRangePicker(
+                      context: context,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2035, 12, 31),
+                      helpText: 'فترة التقرير');
+                  if (picked == null || !mounted) return;
+                  range['from'] = iso(picked.start);
+                  range['to'] = iso(picked.end);
+                }
+                refreshUi(() => reportFilter = 0);
+                await send({'range': range});
+              })
+      ]),
+      Text("${report['from']} – ${report['to']}",
+          textDirection: TextDirection.ltr),
+      TextButton.icon(
+          icon: const Icon(Icons.copy),
+          label: const Text('نسخ التقرير'),
+          onPressed: () async {
+            final lines = [
+              "${report['from']} – ${report['to']}",
+              'الاسم\tالرقم\tالدور\tأيام الإجازة\tالمغادرات\tالإجمالي بالأيام\tالمعلّق\tالتواريخ',
+              for (final p in visible)
+                [
+                  p['name'],
+                  p['number'],
+                  roles[p['role']],
+                  p['leave'],
+                  p['exits'],
+                  dayText(p['total']),
+                  p['pending'],
+                  p['slots'].join(' | ')
+                ].join('\t')
+            ];
+            await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+            if (mounted) message('تم نسخ التقرير');
+          }),
       gap,
       if (report['holiday'] != '') info(report['holiday']),
       for (int k = 0; k < 4; k += 2)
@@ -98,7 +149,7 @@ extension Forms on HomeState {
         ]),
       gap,
       const Text(
-          'الطلبات المعلّقة تشمل كل التواريخ. يعرض التقرير الطلبات ولا يثبت الحضور.'),
+          'تخص الأرقام الفترة المختارة. يشمل الإجمالي الإجازات والمغادرات المعتمدة.'),
       gap,
       TextField(
           onChanged: (v) => refreshUi(() => search = v.trim()),
@@ -110,25 +161,22 @@ extension Forms on HomeState {
       for (final x in visible)
         Card(
             color: Colors.white,
-            child: ListTile(
+            child: ExpansionTile(
                 title: Text(x['name']),
                 subtitle: Text(
-                    "${roles[x['role']]} · ${x['number']}\nطلبات معلّقة ${x['pending']}" +
-                        ((x['slots'] as List).isEmpty
-                            ? ''
-                            : '\n' + x['slots'].join(' • '))),
-                trailing: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(x['status'],
-                      style: const TextStyle(
-                          color: teal, fontWeight: FontWeight.bold))
-                ]),
-                isThreeLine: true)),
+                    "${roles[x['role']]} · ${x['number']}\nأيام الإجازة ${x['leave']} · المغادرات ${x['exits']}\nالإجمالي ${dayText(x['total'])} يوم · المعلّق ${x['pending']}"),
+                children: [
+                  if (x['slots'].isEmpty) const Text('لا طلب معتمد'),
+                  for (final slot in x['slots'])
+                    Text(slot, textDirection: TextDirection.ltr),
+                  gap
+                ])),
     ];
   }
 
   List<Widget> content() {
-    if (role > 0 && page == (role == 3 ? 5 : 4)) return reports();
-    if (page == 4) return staffList();
+    if (role == 4) return page == 0 ? staffList() : calendar();
+    if (role == 3 || page == 4) return reports();
     if (page == 2) return calendar();
     final list = rows.where((r) => (r['owner'] == uid) == (page != 3)).toList();
     final result = <Widget>[];
@@ -215,7 +263,12 @@ extension Forms on HomeState {
               for (final h in r['history'])
                 Text('${roles[h[3] ?? h[0]]} · ${labels[h[1]]} · ${h[2]}'),
               if (r['status'] == 'wait') ...[
-                Text('بانتظار ${r['reviewer']}'),
+                if (mine && role == 1)
+                  FilledButton(
+                      onPressed: () => act('confirm'),
+                      child: const Text('تأكيد الطلب السابق'))
+                else
+                  Text('بانتظار ${r['reviewer']}'),
                 gap,
                 if (mine)
                   OutlinedButton(
@@ -284,8 +337,8 @@ extension Forms on HomeState {
       } else if (hourly) {
         if (minutes(end) <= minutes(start))
           issue = 'يجب أن يكون وقت النهاية بعد وقت البداية';
-        else if (duration == 0)
-          issue = 'المغادرة خارج الدوام من 09:00 إلى 17:00';
+        else if (duration > 480)
+          issue = 'لا تتجاوز المغادرة 8 ساعات';
         else if (off(a)) issue = 'اختر يوم عمل';
       } else if (diff < 0) {
         issue = 'تاريخ النهاية يسبق البداية';
@@ -328,7 +381,7 @@ extension Forms on HomeState {
           dateField('إلى', b, (d) => set(() => b = d))
         else ...[
           const Text(
-              'الدوام من 09:00 إلى 17:00 · ما زاد على 3 ساعات يُحسب يومًا كاملًا'),
+              'دوام مرن حتى 8 ساعات في اليوم نفسه · ما زاد على 3 ساعات يُحسب يومًا كاملًا'),
           timeField('المغادرة', start, (v) => set(() => start = v)),
           timeField('العودة', end, (v) => set(() => end = v))
         ],
@@ -427,9 +480,9 @@ extension Forms on HomeState {
         panel(ListTile(
             title: Text(h[d]),
             subtitle: Text(d),
-            onTap: role == 3 ? () => holiday(d) : null)),
+            onTap: role == 4 ? () => holiday(d) : null)),
       if (holidays.isEmpty) const Text('لا توجد عطلات مسجلة لهذا الشهر'),
-      if (role == 3)
+      if (role == 4)
         TextButton.icon(
             onPressed: () => holiday(iso(first)),
             icon: const Icon(Icons.add),
@@ -451,7 +504,7 @@ extension Forms on HomeState {
             (_) => [
                   if (off(d))
                     info(data['h'][d] ?? 'عطلة أسبوعية')
-                  else
+                  else if (role < 3)
                     FilledButton(
                         onPressed: () {
                           Navigator.pop(context);
@@ -459,7 +512,7 @@ extension Forms on HomeState {
                         },
                         child: const Text('طلب جديد')),
                   for (final r in approved) Text(types[r['type']]),
-                  if (role == 3)
+                  if (role == 4)
                     TextButton(
                         onPressed: () {
                           Navigator.pop(context);
@@ -542,9 +595,11 @@ extension Forms on HomeState {
               info(
                   '${roles[x["role"]]} · ${x["number"]}\nالتعيين · ${x["hire"]}\nسنوية · ${dayText(x["remaining"][0])}    مرضية · ${dayText(x["remaining"][1])}\nالمتبقي من المرحّل · ${dayText(x["carryLeft"] ?? 0)}'),
               if (x['manager'] != null)
-                Text('المدير المباشر · ${staff[x["manager"]]["name"]}'),
+                Text(
+                    'المدير المباشر · ${staff.firstWhere((a) => a["id"] == x["manager"])["name"]}'),
               if (x['project'] != null)
-                Text('مدير المشروع · ${staff[x["project"]]["name"]}'),
+                Text(
+                    'مدير المشروع · ${staff.firstWhere((a) => a["id"] == x["project"])["name"]}'),
               gap,
               FilledButton(
                   onPressed: () => next(() => editStaff(x)),
@@ -555,6 +610,20 @@ extension Forms on HomeState {
               TextButton(
                   onPressed: () => next(() => reset(x)),
                   child: const Text('تغيير الرمز السري')),
+              TextButton(
+                  onPressed: () => next(() => sheet(
+                      'حذف الموظف',
+                      (_) => [
+                            info(
+                                "سيُحذف حساب ${x['name']} من الدليل ويُمنع دخوله مع حفظ السجل السابق. لا يمكن التراجع من التطبيق."),
+                            FilledButton(
+                                onPressed: () => send(
+                                    {...pair(x), 'action': 'staffDelete'},
+                                    close: true),
+                                child: const Text('تأكيد الحذف'))
+                          ])),
+                  child: const Text('حذف الموظف',
+                      style: TextStyle(color: Colors.red))),
               if (uid != x['id'])
                 TextButton(
                     onPressed: () => next(() => sheet(
@@ -657,12 +726,12 @@ extension Forms on HomeState {
             ],
             uid == x?['id'] ? null : (v) => set(() => level = v!)),
         gap,
-        if (level == 0) ...[
+        if (level == 2) ...[
           pick('المدير المباشر', manager, options(1),
               (v) => set(() => manager = v)),
           gap
         ],
-        if (level != 2) ...[
+        if (level == 0) ...[
           pick('مدير المشروع', project, options(2),
               (v) => set(() => project = v)),
           gap

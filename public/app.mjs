@@ -25,8 +25,8 @@ function signIn(message=''){
  <button id="install" onclick="installApp()">${icon('download')} تثبيت التطبيق</button></div>
  <form class="stack" id="login">
  <div><h1>تسجيل الدخول</h1><p class="muted">بوابة الإجازات لموظفي Golden Electronics</p></div>
- <label for="employee">الرقم الوظيفي</label>
- <div class="entry">${icon('id-card')}<input id="employee" name="employee" inputmode="numeric" autocomplete="username" required maxlength="20" placeholder="أدخل رقمك الوظيفي"></div>
+ <label for="employee">الرقم الوظيفي أو اسم المستخدم</label>
+ <div class="entry">${icon('id-card')}<input id="employee" name="employee" autocapitalize="none" autocomplete="username" required maxlength="20" placeholder="الرقم الوظيفي أو اسم المستخدم"></div>
  <label for="pin">الرمز السري</label>
  <div class="entry">${icon('lock-keyhole')}<input id="pin" name="pin" type="password" required autocomplete="current-password" placeholder="أدخل الرمز السري"><button type="button" id="showPin" aria-label="إظهار الرمز السري">${icon('eye')}</button></div>
  <p id="loginError" role="alert" class="error">${escape(message)}</p>
@@ -34,7 +34,7 @@ function signIn(message=''){
  <button type="button" class="link" id="help">نسيت الرمز السري؟</button>
  </form></section>`
  icons()
- $('#help').onclick=()=>modal('استعادة بيانات الدخول','<p class="detail">تواصل مع مسؤول شؤون الموظفين في Golden Electronics للتحقق من رقمك الوظيفي وإعادة تعيين رمزك السري.</p>')
+ $('#help').onclick=()=>modal('استعادة بيانات الدخول','<p class="detail">تواصل مع مسؤول النظام في Golden Electronics للتحقق من رقمك الوظيفي وإعادة تعيين رمزك السري.</p>')
  $('#showPin').onclick=()=>{
   const show=$('#pin').type==='password'
   $('#pin').type=show?'text':'password'
@@ -62,6 +62,7 @@ async function api(data={}){
  if(data.action==='logout')return signIn()
  const result=await res.json()
  if(session!==active)return
+ if(result.changed)return signIn('تم تغيير الرمز. سجّل الدخول بالرمز الجديد.')
  if(result.session){
   session=result.session
   sessionStorage.setItem('fosha',session)
@@ -71,10 +72,10 @@ async function api(data={}){
  document.body.classList.remove('signed-out')
  state=result;u=state.u;state.synced=Date.now();
  if(data.id===u&&['staffPin','staffEdit'].includes(data.action))return signIn('تم حفظ التغييرات. سجّل الدخول مجددًا.')
- if((page===4&&!state.staff)||(page===5&&!state.report))page=0
+ if(!allowed().includes(page))page=allowed()[0]
  month??=state.today.slice(0,7)+'-01'
  dlg.close();render()
- if(data.action&&data.action!=='login')toast(data.action==='new'?'تم إرسال الطلب للمراجعة':'تم حفظ التغييرات')
+ if(data.action&&data.action!=='login')toast(data.action==='new'?(state.role===1?'تم اعتماد الطلب':'تم إرسال الطلب للمراجعة'):'تم حفظ التغييرات')
  }catch(e){
  const message=e instanceof TypeError?'تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.':e.message
  if(data.action==='logout')return signIn('تم تسجيل الخروج محليًا لتعذّر الاتصال بالخادم.')
@@ -85,13 +86,19 @@ async function api(data={}){
 }
 const staffPage=staffUI({getState:()=>state,modal,api,icon,escape,icons})
 const nav=['الرئيسية','طلباتي','التقويم','الموافقات','الموظفون','التقارير']
+function allowed(){return [[0,1,2],[0,1,2,3,5],[0,1,2,3,5],[5],[4,2]][state.role]}
 function render(){
  const t=state.today
  $('header').innerHTML=`<div><button class="brand" onclick="go(0)"><img width="46" height="46" src="/icon.svg" alt=""><span dir="ltr">GE vacations<small>Golden Electronics</small></span></button>
- <nav>${nav.map((n,i)=>i===4&&!state.staff||i===5&&!state.report||i===3&&!state.role?'':`<button onclick="go(${i})" class="${page===i?'on':''}">${icon(['layout-dashboard','files','calendar-days','list-checks','users','chart-column'][i])}${n}</button>`).join('')}</nav>
+ <nav>${nav.map((n,i)=>!allowed().includes(i)?'':`<button onclick="go(${i})" class="${page===i?'on':''}">${icon(['layout-dashboard','files','calendar-days','list-checks','users','chart-column'][i])}${state.role===4&&i===2?'العطل':n}</button>`).join('')}</nav>
  <button id="install" aria-label="تثبيت التطبيق" onclick="installApp()">${icon('download')}<span>تثبيت</span></button><button aria-label="الإشعارات" class="bell" onclick="notifications()">${icon('bell')}</button><button class="profile" onclick="account()">${u?`<span class="avatar c0">${me()[0][0]}</span>`:'<img src="/avatar.jpg" alt="أحمد">'}<div>${me()[0]}<small>${roles[state.role]}</small></div>${icon('chevron-down')}</button></div>`
  $('main').innerHTML=`<div class="row welcome"><div><h1>${page===4?'إدارة الموظفين':page?nav[page]:'مرحباً، '+me()[0].split(' ')[0]+' 👋'}</h1><p class="flex">${icon('calendar-days')}${fmt(t,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div><button class="primary" onclick="${page===4?'editStaff()':'requestForm()'}">${icon('plus')}${page===4?'إضافة موظف':'طلب جديد'}</button></div>`+
  (page===0?cards()+`<div class="bottom">${table()}${calendar()}</div>`:page===2?calendar():page===4?staffPage():page===5?reports():table())
+ if(state.role>=3){
+  $('.bell').remove()
+  if(page!==4)$('.welcome .primary').remove()
+  if(page===2)$('h1').textContent='العطل الرسمية'
+ }
  if(page===5)bindReport()
  icons()
 }
@@ -102,7 +109,7 @@ function clock(){
 function refreshQuota(){
  if(!state||document.hidden||dlg.open)return
  if(clock().date!==state.today){api();return}
- if(!page&&$('.cards')){$('.cards').outerHTML=cards();icons()}
+ if(state.role<3&&!page&&$('.cards')){$('.cards').outerHTML=cards();icons()}
 }
 setInterval(refreshQuota,60000)
 document.addEventListener('visibilitychange',refreshQuota)
@@ -131,28 +138,43 @@ function calendar(){
  let d=shift(first,i),h=state.h[d],has=mine().some(r=>r.a<=d&&r.b>=d&&r.status==='ok'&&(r.type===4||!off(d,state.h)))
  return `<button class="day ${d.slice(0,7)!==month.slice(0,7)?'faded':h?'holiday':has?'leave':''} ${d===state.today?'today':''}" title="${escape(h||fmt(d))}" onclick="day('${d}')">${+d.slice(-2)}</button>`
  }).join('')}</div><div class="legend"><span style="--dot:#235440">اليوم</span><span style="--dot:#7cd8bd">طلب مقبول</span><span style="--dot:#ffbe61">عطلة رسمية</span></div>
- ${page?`<div class="stack" style="margin-top:25px"><h3>العطل الرسمية</h3><small>الجمعة والسبت عطلة أسبوعية. التواريخ التقديرية تخضع للبلاغات الرسمية.</small>${Object.keys(state.h).filter(d=>d.startsWith(month.slice(0,7))).sort().map(d=>`<button onclick="day('${d}')">${fmt(d)} · ${escape(state.h[d])}</button>`).join('')||'لا توجد عطل مسجّلة لهذا الشهر'}${state.role===3?'<button onclick="holiday()">+ إضافة عطلة</button>':''}</div>`:''}</section>`
+ ${page?`<div class="stack" style="margin-top:25px"><h3>العطل الرسمية</h3><small>الجمعة والسبت عطلة أسبوعية. التواريخ التقديرية تخضع للبلاغات الرسمية.</small>${Object.keys(state.h).filter(d=>d.startsWith(month.slice(0,7))).sort().map(d=>`<button onclick="day('${d}')">${fmt(d)} · ${escape(state.h[d])}</button>`).join('')||'لا توجد عطل مسجّلة لهذا الشهر'}${state.role===4?'<button onclick="holiday()">+ إضافة عطلة</button>':''}</div>`:''}</section>`
 }
 function account(){
- modal('حسابي',`<div class="detail"><b>${me()[0]}</b> · ${roles[state.role]}<br>الرقم الوظيفي · ${state.employee}<br>تاريخ بدء العمل · ${fmt(me()[1])}</div><button class="danger" id="logout">${icon('log-out')}تسجيل الخروج</button>`)
+ modal('حسابي',`<div class="detail"><b>${me()[0]}</b> · ${roles[state.role]}<br>الرقم الوظيفي · ${state.employee}${state.role===4?'':'<br>تاريخ بدء العمل · '+fmt(me()[1])}</div><button id="changePin">تغيير الرمز السري</button><button class="danger" id="logout">${icon('log-out')}تسجيل الخروج</button>`)
+ $('#changePin').onclick=()=>{
+  modal('تغيير الرمز السري',`<form class="stack" id="pinForm">
+  <label>الرمز الحالي<input required type="password" autocomplete="current-password" name="current"></label>
+  <label>الرمز الجديد<input required minlength="6" maxlength="100" type="password" autocomplete="new-password" name="pin"></label>
+  <label>تأكيد الرمز الجديد<input required type="password" autocomplete="new-password" name="repeat"></label>
+  <small>استخدم 6 أحرف أو أرقام على الأقل. سيُطلب منك الدخول مجددًا على جميع أجهزتك.</small>
+  <button class="primary">حفظ الرمز</button></form>`)
+  $('#pinForm').onsubmit=e=>{
+   e.preventDefault()
+   const {current,pin,repeat}=e.target.elements
+   if(pin.value!==repeat.value){$('#failure').textContent='الرمزان غير متطابقين';return}
+   api({action:'changePin',current:current.value,pin:pin.value})
+  }
+ }
  $('#logout').onclick=()=>api({action:'logout'})
 }
 function links(rows){return rows.map(r=>`<button onclick="details(${r.id})">${badge(r.type)}${names[r.type]} · ${fmt(r.a)} ${chip(r)}</button>`).join('')}
-function day(d){modal(fmt(d),(off(d,state.h)?`<div class="hint">${escape(off(d,state.h))}</div>`:`<button onclick="requestForm('${d}')">+ طلب جديد</button>`)+links(mine().filter(r=>r.a<=d&&r.b>=d))+(state.role===3?`<button onclick="holiday('${d}')">إدارة العطلة الرسمية</button>`:''))}
+function day(d){modal(fmt(d),(off(d,state.h)?`<div class="hint">${escape(off(d,state.h))}</div>`:state.role>=3?'':`<button onclick="requestForm('${d}')">+ طلب جديد</button>`)+links(mine().filter(r=>r.a<=d&&r.b>=d))+(state.role===4?`<button onclick="holiday('${d}')">إدارة العطلة الرسمية</button>`:''))}
 function holiday(d=state.today){modal('إدارة العطل',`<form id="holidayForm" class="stack"><input type="date" required name="date" value="${d}"><input required name="name" maxlength="70" placeholder="اسم العطلة" value="${escape(state.h[d]||'')}"><small>يُعاد احتساب الطلبات السابقة عند تعديل العطل.</small><button class="primary">حفظ العطلة</button></form>${state.h[d]?`<button onclick="actHoliday('${d}')">إزالة العطلة</button>`:''}`);$('#holidayForm').onsubmit=e=>{e.preventDefault();api({action:'holiday',...Object.fromEntries(new FormData(e.target))})}}
 function details(id){
  const r=state.rows.find(r=>r.id===id),review=r.status==='wait'&&r.stage===u
  modal(names[r.type],`<div class="row">${state.users[r.owner][0]} ${chip(r)}</div><div class="detail">${fmt(r.a)} ${hourly(r.type)?`<bdi>${r.start} – ${r.end}</bdi>`:r.a===r.b?'':' — '+fmt(r.b)}<br>المدة المحتسبة · ${length(r)}${r.type===4?'<br>الولادة المتوقعة أو الفعلية · '+fmt(r.birth):''}<br>${escape(r.note)}${r.type===1?'<br>تم تأكيد توفر التقرير الطبي'+(r.extension?' ومستندات التمديد':''):''}</div>
  ${r.history.map(([i,a,d,role])=>`<small>${roles[role??i]} · ${labels[a]} · ${fmt(d)}</small>`).join('')}
- ${r.status==='wait'?`<div class="hint">بانتظار موافقة ${r.reviewer}</div>${review?`<div class="fields"><button class="primary" onclick="action('ok',${id})">موافقة</button><button class="danger" onclick="action('no',${id})">رفض</button></div>`:r.owner===u?`<button class="danger" onclick="action('cancel',${id})">إلغاء الطلب</button>`:''}`:''}`)
+ ${r.status==='wait'?`<div class="hint">${r.owner===u&&review?'طلب سابق بانتظار تأكيدك':'بانتظار موافقة '+r.reviewer}</div>${r.owner===u&&review?`<button class="primary" onclick="action('confirm',${id})">تأكيد الطلب</button><button class="danger" onclick="action('cancel',${id})">إلغاء الطلب</button>`:review?`<div class="fields"><button class="primary" onclick="action('ok',${id})">موافقة</button><button class="danger" onclick="action('no',${id})">رفض</button></div>`:r.owner===u?`<button class="danger" onclick="action('cancel',${id})">إلغاء الطلب</button>`:''}`:''}`)
 }
 function requestForm(d=state.today,type=0){
+ if(state.role>=3)return
  modal('طلب جديد',`<div class="choices">${names.map((n,i)=>`<button class="c${i} ${i===type?'selected':''}" onclick="requestForm(document.querySelector('#startDate').value||'${d}',${i})">${badge(i)}${n}</button>`).join('')}</div>
  <form class="stack" id="request"><div class="${!hourly(type)?'fields':''}"><label>${!hourly(type)?'تاريخ البداية':'تاريخ المغادرة'}<input type="date" id="startDate" name="a" required value="${d}"></label>
  ${type===4?`<label>تاريخ النهاية<input type="date" name="b" readonly value="${shift(d,69)}"></label></div>
  <label>تاريخ الولادة المتوقع أو الفعلي<input name="birth" type="date" required value="${d}"></label>
  <div class="hint">10 أسابيع متصلة بأجر كامل، منها 6 أسابيع على الأقل بعد الولادة. تشمل العطل ولا تخصم من السنوية أو المرضية.` :type<2?`<label>تاريخ النهاية<input type="date" name="b" required value="${shift(d,type===0?1:0)}"></label>`:'</div><div class="fields"><label>وقت البداية<input name="start" type="time" value="09:00" required></label><label>وقت النهاية<input name="end" type="time" value="10:00" required></label>'}</div>
- ${hourly(type)?'<small>تُحسب فقط الدقائق بين 09:00 و17:00. ما زاد على 3 ساعات يُحسب يومًا كاملًا.</small>':''}
+ ${hourly(type)?'<small>الدوام مرن حتى 8 ساعات في اليوم نفسه. ما زاد على 3 ساعات يُحسب يومًا كاملًا.</small>':''}
  <div id="estimate"></div>
  ${type===1?'<label><input type="checkbox" required name="report"> لديّ تقرير طبي معتمد لتقديمه للإدارة</label><label><input type="checkbox" name="extension"> تمديد بتقرير استشفاء أو اعتماد اللجنة الطبية المختصة</label>':''}
  <label>ملاحظات (اختياري)<textarea rows="2" name="note" maxlength="500" placeholder="أضف ملاحظة للمراجع"></textarea></label><button class="primary">إرسال الطلب ${icon('send')}</button></form>`)
@@ -209,27 +231,48 @@ window.installApp=async()=>{
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 
 function reports(){
- const {people,holiday}=state.report
+ const {people,holiday,from,to,period}=state.report
  const groups=['الموظفون','إجازة','مغادرة','طلبات معلّقة']
- const matches=(x,i)=>!i||(i===3?x.pending>0:x.status===groups[i])
+ const matches=(x,i)=>!i||(i===3?x.pending>0:i===1?x.leave>0:x.exits>0)
  const counts=groups.map((_,i)=>i===3?people.reduce((n,x)=>n+x.pending,0):people.filter(x=>matches(x,i)).length)
  return `<section class="report">
- <div class="row"><h2>${state.role===3?'حالة الشركة اليوم':'حالة الفريق اليوم'}</h2><button class="link" onclick="go(5)">${icon('refresh-cw')} تحديث</button></div>
+ <div class="row"><h2>${state.role===3?'إجازات المديرين ومديري المشاريع':'تقرير الفريق'}</h2><button class="link" id="reloadReport">${icon('refresh-cw')} تحديث</button></div>
+ <div class="panel range"><div class="periods">${['اليوم','هذا الأسبوع','هذا الشهر','فترة محددة'].map((label,i)=>`<button data-period="${['today','week','month','custom'][i]}" aria-pressed="${period===['today','week','month','custom'][i]}">${label}</button>`).join('')}</div>
+ <form id="range" class="fields" ${period==='custom'?'':'hidden'}><label>من<input name="from" type="date" required value="${from}"></label><label>إلى<input name="to" type="date" required value="${to}"></label><button class="primary">عرض التقرير</button></form>
+ <div class="row"><bdi>${from} – ${to}</bdi><button class="link" id="csv">تنزيل CSV</button></div></div>
  ${holiday?`<p class="chip wait">${escape(holiday)}</p>`:''}
  <div class="metrics">${groups.map((label,i)=>`<button class="panel c${i}" data-group="${i}" aria-pressed="${i===0}"><span class="icon">${icon(['users','tree-palm','clock-3','hourglass'][i])}</span><span>${label}<strong>${counts[i]}</strong></span></button>`).join('')}</div>
- <small>حسب توقيت عمّان. تشمل الطلبات المعلّقة كل التواريخ. يعرض التقرير الطلبات ولا يثبت الحضور.</small>
+ <small>حسب توقيت عمّان. الأرقام تخص الفترة المحددة. يعرض الإجمالي أيام الإجازات والمغادرات المعتمدة.</small>
  <div class="panel roster"><div class="row"><h2>الموظفون</h2><input type="search" id="findPerson" placeholder="الاسم أو الرقم الوظيفي" aria-label="الاسم أو الرقم الوظيفي"></div>
  <div id="results" aria-live="polite"></div></div></section>`
 }
 function bindReport(){
+ const {period,from,to}=state.report
+ $('#reloadReport').onclick=()=>api({range:{period,from,to}})
+ for(const b of document.querySelectorAll('[data-period]'))b.onclick=()=>{
+  const period=b.dataset.period
+  if(period==='custom'){$('#range').hidden=false;return}
+  api({range:{period}})
+ }
+ $('#range').onsubmit=e=>{
+  e.preventDefault()
+  api({range:{period:'custom',...Object.fromEntries(new FormData(e.target))}})
+ }
  let group=0
  const input=$('#findPerson')
  function draw(){
   const q=input.value.trim().toLowerCase()
-  const list=state.report.people.filter(x=>(!group||(group===3?x.pending>0:x.status===['','إجازة','مغادرة'][group]))&&(x.name+' '+x.number).toLowerCase().includes(q))
+  const list=state.report.people.filter(x=>(!group||(group===3?x.pending>0:group===1?x.leave>0:x.exits>0))&&(x.name+' '+x.number).toLowerCase().includes(q))
+  $('#csv').onclick=()=>{
+   const lines=[['من','إلى','الموظف','الرقم','الدور','أيام الإجازة','عدد المغادرات','الإجمالي بالأيام','طلبات معلقة','التواريخ'],...list.map(x=>[from,to,x.name,x.number,roles[x.role],x.leave,x.exits,dayText(x.total),x.pending,x.slots.join(' | ')])]
+   const csv=lines.map(line=>line.map(v=>'"'+String(v).replace(/^([=+@\-\t\r])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}))
+   link.download='GE-'+from+'-'+to+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+  }
   $('#results').innerHTML=list.map(x=>`<div class="person">
   <div><b>${escape(x.name)}</b><small>${roles[x.role]} · ${escape(x.number)}</small></div>
-  <div><span class="chip ${x.status==='إجازة'||x.status==='مغادرة'?'ok':''}">${escape(x.status)}</span>
+  <div><span class="chip ${x.status==='إجازة'||x.status==='مغادرة'?'ok':''}">${dayText(x.total)} يوم</span><small>أيام الإجازة ${x.leave} · المغادرات ${x.exits}</small>
   ${x.slots.map(slot=>`<small dir="ltr">${escape(slot)}</small>`).join('')}</div>
   <span class="chip ${x.pending?'wait':''}">طلبات معلّقة · ${x.pending}</span></div>`).join('')||'<p class="empty">لا توجد نتائج</p>'
  }

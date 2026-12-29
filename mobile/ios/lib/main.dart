@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -8,7 +9,7 @@ part 'forms.dart';
 
 typedef J = Map<String, dynamic>;
 const teal = Color(0xff235440), ink = Color(0xff183347);
-const roles = ['موظف', 'مدير', 'مدير مشروع', 'مدير عام'];
+const roles = ['موظف', 'مدير', 'مدير مشروع', 'مدير عام', 'مسؤول النظام'];
 const types = [
   'إجازة سنوية',
   'إجازة مرضية',
@@ -120,7 +121,7 @@ class HomeState extends State<Home> {
   Timer? ticker;
   final sinceSync = Stopwatch();
   int get clockMinute =>
-      (data['clock']?['minute'] as int? ?? 1020) + sinceSync.elapsed.inMinutes;
+      (data['clock']?['minute'] as int? ?? 1440) + sinceSync.elapsed.inMinutes;
   @override
   void dispose() {
     ticker?.cancel();
@@ -134,7 +135,7 @@ class HomeState extends State<Home> {
     try {
       final req = await client.postUrl(Uri.parse('$host/api'));
       req.followRedirects = false;
-      req.headers.set('X-GE-Version', '1.4.1');
+      req.headers.set('X-GE-Version', '1.5.0');
       req.headers.contentType = ContentType.json;
       req.headers.set('X-Fosha-Session', token);
       req.add(utf8.encode(jsonEncode(body)));
@@ -172,10 +173,20 @@ class HomeState extends State<Home> {
       error = '';
     });
     try {
+      final report = data['report'];
+      if (report != null && body.isEmpty && (role == 3 || page == 4))
+        body = {
+          'range': {
+            for (final k in ['period', 'from', 'to']) k: report[k]
+          }
+        };
       final out = await call(body);
       if (!mounted) return;
       if (close) Navigator.pop(context);
-      if (body['action'] == 'logout' ||
+      if (out['changed'] == true) {
+        clear();
+        error = 'تم تغيير الرمز. سجّل الدخول بالرمز الجديد';
+      } else if (body['action'] == 'logout' ||
           (data.isNotEmpty &&
               body['id'] == uid &&
               ['staffPin', 'staffEdit'].contains(body['action']))) {
@@ -202,7 +213,9 @@ class HomeState extends State<Home> {
           }
         });
         if (body['action'] != null && body['action'] != 'login')
-          message('تم حفظ التغييرات');
+          message(body['action'] == 'new' && role == 1
+              ? 'تم اعتماد الطلب'
+              : 'تم حفظ التغييرات');
       }
     } catch (e) {
       if (!mounted) return;
@@ -263,6 +276,38 @@ class HomeState extends State<Home> {
                         gap,
                         ...content(update)
                       ]))));
+  void changePin() {
+    final current = TextEditingController(),
+        next = TextEditingController(),
+        repeat = TextEditingController();
+    sheet(
+        'تغيير الرمز السري',
+        (_) => [
+              field(current, 'الرمز الحالي', secret: true),
+              gap,
+              field(next, 'الرمز الجديد', secret: true),
+              gap,
+              field(repeat, 'تأكيد الرمز الجديد', secret: true),
+              gap,
+              const Text(
+                  '6 أحرف أو أرقام على الأقل. سيُطلب منك الدخول مجددًا على جميع أجهزتك.'),
+              gap,
+              FilledButton(
+                  onPressed: () {
+                    if (next.text != repeat.text) {
+                      message('الرمزان غير متطابقين');
+                      return;
+                    }
+                    send({
+                      'action': 'changePin',
+                      'current': current.text,
+                      'pin': next.text
+                    }, close: true);
+                  },
+                  child: const Text('حفظ الرمز'))
+            ]);
+  }
+
   Widget login() => Center(
       child: SingleChildScrollView(
           padding: const EdgeInsets.all(22),
@@ -291,8 +336,8 @@ class HomeState extends State<Home> {
                               title('تسجيل الدخول'),
                               const Text('بوابة موظفي Golden Electronics'),
                               gap,
-                              field(employee, 'الرقم الوظيفي',
-                                  numeric: true, icon: Icons.badge_outlined),
+                              field(employee, 'الرقم الوظيفي أو اسم المستخدم',
+                                  icon: Icons.badge_outlined),
                               gap,
                               field(pin, 'الرمز السري',
                                   secret: hide,
@@ -322,22 +367,26 @@ class HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     if (data.isEmpty) return Scaffold(body: SafeArea(child: login()));
-    final pages = [
-      'الرئيسية',
-      'طلباتي',
-      'التقويم',
-      if (role > 0) 'الموافقات',
-      if (role == 3) 'الموظفون',
-      if (role > 0) 'التقارير'
-    ];
-    final icons = [
-      Icons.home_outlined,
-      Icons.description_outlined,
-      Icons.calendar_month_outlined,
-      Icons.fact_check_outlined,
-      if (role == 3) Icons.people_outline,
-      Icons.bar_chart_outlined
-    ];
+    final pages = role == 4
+        ? ['الموظفون', 'العطل']
+        : role == 3
+            ? ['التقارير']
+            : [
+                'الرئيسية',
+                'طلباتي',
+                'التقويم',
+                if (role > 0) 'الموافقات',
+                if (role > 0) 'التقارير'
+              ];
+    final icons = role == 4
+        ? [Icons.people_outline, Icons.calendar_month_outlined]
+        : [
+            Icons.home_outlined,
+            Icons.description_outlined,
+            Icons.calendar_month_outlined,
+            Icons.fact_check_outlined,
+            Icons.bar_chart_outlined
+          ];
     return Scaffold(
         appBar: AppBar(
             titleSpacing: 12,
@@ -367,9 +416,16 @@ class HomeState extends State<Home> {
                   onPressed: () => sheet(
                       'Golden Electronics',
                       (_) => [
-                            info(
-                                '${name(uid)} · ${roles[role]}\nالرقم الوظيفي ${data["employee"]}\nتاريخ التعيين $hire'),
+                            info(role == 4
+                                ? 'مسؤول النظام · admin'
+                                : '${name(uid)} · ${roles[role]}\nالرقم الوظيفي ${data["employee"]}\nتاريخ التعيين $hire'),
                             gap,
+                            OutlinedButton(
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  changePin();
+                                },
+                                child: const Text('تغيير الرمز السري')),
                             FilledButton(
                                 onPressed: () =>
                                     send({'action': 'logout'}, close: true),
@@ -388,32 +444,35 @@ class HomeState extends State<Home> {
                       children: content())))
         ]),
         floatingActionButton:
-            page == 3 || (role > 0 && page == pages.length - 1)
+            role == 3 || (role == 4 && page != 0) || page == 3 || page == 4
                 ? null
                 : FloatingActionButton.extended(
-                    onPressed: () => page == 4 ? editStaff() : request(),
+                    onPressed: () => role == 4 ? editStaff() : request(),
                     backgroundColor: teal,
                     foregroundColor: Colors.white,
                     icon: const Icon(Icons.add),
-                    label: Text(page == 4 ? 'إضافة موظف' : 'طلب جديد')),
-        bottomNavigationBar: NavigationBarTheme(
-            data: NavigationBarThemeData(
-                labelTextStyle: WidgetStatePropertyAll(
-                    TextStyle(fontSize: pages.length > 5 ? 10 : 12))),
-            child: NavigationBar(
-                height: 68,
-                selectedIndex: page,
-                onDestinationSelected: (i) {
-                  setState(() {
-                    page = i;
-                    reportFilter = 0;
-                    search = '';
-                  });
-                  send({});
-                },
-                destinations: [
-                  for (int i = 0; i < pages.length; i++)
-                    NavigationDestination(icon: Icon(icons[i]), label: pages[i])
-                ])));
+                    label: Text(role == 4 ? 'إضافة موظف' : 'طلب جديد')),
+        bottomNavigationBar: role == 3
+            ? null
+            : NavigationBarTheme(
+                data: NavigationBarThemeData(
+                    labelTextStyle: WidgetStatePropertyAll(
+                        TextStyle(fontSize: pages.length > 5 ? 10 : 12))),
+                child: NavigationBar(
+                    height: 68,
+                    selectedIndex: page,
+                    onDestinationSelected: (i) {
+                      setState(() {
+                        page = i;
+                        reportFilter = 0;
+                        search = '';
+                      });
+                      send({});
+                    },
+                    destinations: [
+                      for (int i = 0; i < pages.length; i++)
+                        NavigationDestination(
+                            icon: Icon(icons[i]), label: pages[i])
+                    ])));
   }
 }

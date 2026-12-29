@@ -7,21 +7,32 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     var gm = false;
+    var admin = false;
     Future<J> respond(J body) async {
       if (body['action'] == 'logout') return {};
-      final u = gm ? 3 : 0;
+      final u = admin
+          ? 4
+          : gm
+              ? 3
+              : 0;
       return {
         'u': u,
         'role': u,
-        if (gm)
+        if (gm && !admin)
           'report': {
             'holiday': '',
+            'period': 'today',
+            'from': '2026-12-28',
+            'to': '2026-12-28',
             'people': [
               <String, dynamic>{
                 'name': 'موظف الفريق',
                 'number': '1001',
                 'role': 0,
                 'status': 'إجازة',
+                'leave': 1,
+                'exits': 0,
+                'total': 1,
                 'pending': 1,
                 'slots': []
               }
@@ -82,11 +93,18 @@ void main() {
     await tap('تسجيل الخروج');
     gm = true;
     await tap('تسجيل الدخول');
-    await tap('التقارير');
+    expect(find.text('طلب جديد'), findsNothing);
+    expect(find.text('الموظفون').evaluate().length, 1);
     expect(find.text('موظف الفريق'), findsOneWidget);
     await tap('مغادرة');
     expect(find.text('لا توجد نتائج'), findsOneWidget);
-    await tap('الموظفون');
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+    await tap('تسجيل الخروج');
+    admin = true;
+    await tap('تسجيل الدخول');
+    expect(find.text('التقارير'), findsNothing);
+    expect(find.text('الموافقات'), findsNothing);
     await tap('إضافة موظف');
     expect(find.text('الاسم الكامل'), findsOneWidget);
   });

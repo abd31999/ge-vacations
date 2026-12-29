@@ -38,3 +38,13 @@ export function authentication(){
   return current
  }
 }
+
+export function changePin(person,current,next){
+ if(typeof current!=='string'||typeof next!=='string'||current.length>100)throw 'تحقق من الرمز الحالي والجديد'
+ const {salt,key}=person.credential
+ if(!timingSafeEqual(Buffer.from(key,'hex'),scryptSync(normalize(current),salt,32)))throw 'الرمز الحالي غير صحيح'
+ if(normalize(next).length<6||next.length>100||normalize(current)===normalize(next))throw 'استخدم رمزًا جديدًا من 6 إلى 100 حرف أو رقم'
+ person.credential=credential(next)
+ person.authVersion=(person.authVersion||0)+1
+ person.version++
+}
