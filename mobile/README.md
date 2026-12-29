@@ -1,4 +1,4 @@
-# GE vacations 1.3.0
+# GE vacations 1.4.0
 
 [تنزيل أحدث إصدار للهاتف](https://github.com/abd31999/ge-vacations/releases/latest)
 

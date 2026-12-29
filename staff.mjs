@@ -1,5 +1,5 @@
 import {credential,normalize} from './auth.mjs'
-import {validHire,usage,allowance} from './public/rules.mjs'
+import {validHire,ledger} from './public/rules.mjs'
 
 export function migrate(s,users,numbers,pins){
  s.staff=users.map(([name,hire],id)=>{
@@ -17,14 +17,14 @@ export function route(staff,r){
  if(next===undefined||next===owner.id||!staff[next]?.active)throw 'راجع تسلسل الموافقات للطلبات المعلّقة قبل هذا التغيير'
  return next
 }
-export function directory(s,date){
+export function directory(s,date,minute){
  return s.staff.map(({credential, ...x})=>{
-  const used=usage(s.rows.filter(r=>r.owner===x.id),s.h,date.slice(0,4))
-  const remaining=allowance(x.hire,date,x.adjust).map((n,i)=>+(n-used[i]).toFixed(2))
-  return {...x,remaining}
+  const account=ledger(s.rows.filter(r=>r.owner===x.id),s.h,x.hire,x.adjust,{date,minute})
+  const remaining=[account.balance,account.sick].map(n=>+n.toFixed(4))
+  return {...x,remaining,carryLeft:+account.carryLeft.toFixed(4)}
  })
 }
-export function manage(s,u,p,date){
+export function manage(s,u,p,date,minute){
  const {staff,rows}=s
  if(staff[u].role!==3)throw 'هذه الصلاحية للمدير العام فقط'
  const adding=p.action==='staffAdd'
@@ -56,9 +56,8 @@ export function manage(s,u,p,date){
  }else if(p.action==='staffBalance'){
   if(p.year!==year||![p.annual,p.sick].every(n=>Number.isInteger(n)&&Math.abs(n)<=365))throw 'أدخل تعديلًا صحيحًا للسنة الحالية'
   x.adjust[year]=[p.annual,p.sick]
-  const limits=allowance(x.hire,date,x.adjust)
-  const used=usage(rows.filter(r=>r.owner===id),s.h,year)
-  if(limits[0]<used[0]||limits[1]<0||limits[1]+14<used[1])throw 'لا يمكن خفض الرصيد دون الأيام المعتمدة'
+  const account=ledger(rows.filter(r=>r.owner===id),s.h,x.hire,x.adjust,{date,minute})
+  if(account.balance<0||14+p.sick<0||account.sick < -14)throw 'لا يمكن خفض الرصيد دون الأيام المعتمدة'
  }else if(p.action!=='staffPin')throw 'إجراء غير معروف'
  for(const a of staff){
   if(!a.active)continue

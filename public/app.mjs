@@ -1,16 +1,16 @@
 import {staffUI} from './staff-ui.mjs'
-import {roles,names,check,days,usage,allowance,minutes,off,shift,iso} from './rules.mjs'
+import {ledger,duration,charge,accrual,hourly,valid,roles,names,check,days,off,shift,iso} from './rules.mjs'
 import {art} from './art.mjs'
 const $=s=>document.querySelector(s),dlg=$('dialog'),icon=n=>`<i data-lucide="${n}"></i>`,icons=()=>lucide.createIcons()
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const fmt=(d,options={day:'numeric',month:'long',year:'numeric'})=>new Date(d).toLocaleDateString('ar-JO-u-nu-latn',{...options,timeZone:'UTC'})
 const labels={wait:'قيد الانتظار',ok:'مقبول',no:'مرفوض',cancel:'ملغى'}
-const badge=i=>`<span class="icon c${i}">${icon(['tree-palm','heart-pulse','clock-3','stethoscope'][i])}</span>`
+const badge=i=>`<span class="icon c${i}">${icon(['tree-palm','heart-pulse','clock-3','stethoscope','baby'][i])}</span>`
 const chip=r=>`<span class="chip ${r.status}">${labels[r.status]}</span>`
 let state,u=0,page=0,month,filter='',timer
 const me=()=>state.users[u],mine=()=>state.rows.filter(r=>r.owner===u),inbox=()=>state.rows.filter(r=>r.owner!==u)
 const hours=m=>m===60?'ساعة':m===120?'ساعتان':m%60?Math.floor(m/60)+' س '+m%60+' د':m/60+' ساعات'
-const length=r=>{if(r.type>1)return hours(minutes(r.end)-minutes(r.start));let n=days(r.a,r.b,state.h).length;return n===1?'يوم واحد':n===2?'يومان':n+(n>10?' يومًا':' أيام')}
+const length=r=>{if(r.type===4)return '70 يومًا تقويميًا بأجر كامل';if(hourly(r.type))return hours(duration(r))+' · '+(charge(r)===480?'خصم يوم كامل':'خصم '+charge(r)+' دقيقة')+' من '+(r.type===2?'السنوية':'المرضية');let n=days(r.a,r.b,state.h).length;return n===1?'يوم واحد':n===2?'يومان':n+(n>10?' يومًا':' أيام')}
 function modal(title,content){dlg.innerHTML=`<div class="title"><h2>${title}</h2><button aria-label="إغلاق" onclick="this.closest('dialog').close()">${icon('x')}</button></div><div class="stack">${content}<p class="error" id="failure"></p></div>`;if(!dlg.open)dlg.showModal();icons()}
 function toast(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3000)}
 let expiry,session=sessionStorage.getItem('fosha')
@@ -70,7 +70,7 @@ async function api(data={}){
  clearTimeout(expiry)
  expiry=setTimeout(()=>signIn('انتهت الجلسة. سجّل الدخول مجددًا.'),Math.max(0,result.until-Date.now()))
  document.body.classList.remove('signed-out')
- state=result;u=state.u;
+ state=result;u=state.u;state.synced=Date.now();
  if(data.id===u&&['staffPin','staffEdit'].includes(data.action))return signIn('تم حفظ التغييرات. سجّل الدخول مجددًا.')
  if((page===4&&!state.staff)||(page===5&&!state.report))page=0
  month??=state.today.slice(0,7)+'-01'
@@ -96,10 +96,24 @@ function render(){
  if(page===5)bindReport()
  icons()
 }
+function clock(){
+ const minutes=state.clock.minute+Math.floor((Date.now()-state.synced)/60000)
+ return {date:shift(state.today,Math.floor(minutes/1440)),minute:minutes%1440}
+}
+function refreshQuota(){
+ if(!state||document.hidden||dlg.open)return
+ if(clock().date!==state.today){api();return}
+ if(!page&&$('.cards')){$('.cards').outerHTML=cards();icons()}
+}
+setInterval(refreshQuota,60000)
+document.addEventListener('visibilitychange',refreshQuota)
 function cards(){
- let used=usage(mine(),state.h,state.today.slice(0,4)),total=allowance(me()[1],state.today,state.adjust)
+ const {annual,total:scheduled,elapsed}=accrual(me()[1],state.today,state.h,clock().minute)
+
+ const {used,balance,sick,earned,carryLeft}=ledger(mine(),state.h,me()[1],state.adjust,clock())
+ const total=[earned,14+(state.adjust[state.today.slice(0,4)]?.[1]||0)]
  return '<div class="cards">'+['الإجازات السنوية','الإجازات المرضية','ساعات المغادرة'].map((n,i)=>`<div class="panel card c${i}">${art(i)}<h3 class="flex">${badge(i)}${n}</h3>
- <div class="number">${i===2?+(used[i]/60).toFixed(2):Math.max(0,+(total[i]-used[i]).toFixed(2))} <span>${i===2?'ساعة':'يوم متبقٍ'}</span></div><small>${i===2?'مجموع المغادرات هذا العام':i===1&&used[i]>total[1]?'تمديد مرضي '+(used[i]-total[1])+' يوم':'من أصل '+total[i]+' يومًا'}</small></div>`).join('')+'</div>'
+ <div class="number">${i===2?+(used[i]/60).toFixed(2):Math.max(0,+(i?sick:balance).toFixed(4))} <span>${i===2?'ساعة':'يوم متبقٍ'}</span></div><small>${i===0?'المتراكم '+(+earned.toFixed(4))+' من '+annual+' يومًا · المستخدم '+(+used[0].toFixed(4))+'<br>المتبقي من المرحّل '+(+carryLeft.toFixed(4))+' حتى نهاية '+state.today.slice(0,4)+'<br>'+ +(elapsed/60).toFixed(2)+' من '+scheduled/60+' ساعة دوام':i===2?'مجموع المغادرات هذا العام':i===1&&used[i]>total[1]?'تمديد مرضي '+(used[i]-total[1])+' يوم':'من أصل '+total[i]+' يومًا'}</small></div>`).join('')+'</div>'
 }
 function table(){
  let rows=page===3?inbox():mine()
@@ -114,7 +128,7 @@ function calendar(){
  if(shift(first,35).slice(0,7)===month.slice(0,7))n=42
  return `<section class="calendar panel ${page?'big':''}"><div class="row" style="margin:0"><h2>${page?'تقويم الإجازات':'تقويمي'}</h2><button class="link" onclick="resetMonth()">اليوم</button></div><div class="row"><h3>${fmt(month,{month:'long',year:'numeric'})}</h3><div class="flex">${[-1,1].map(i=>`<button aria-label="${i===1?'التالي':'السابق'}" class="square" onclick="move(${i})">${icon(i===1?'chevron-left':'chevron-right')}</button>`).join('')}</div></div>
  <div class="grid">${['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'].map(x=>'<small>'+x+'</small>').join('')}${Array.from({length:n},(_,i)=>{
- let d=shift(first,i),h=state.h[d],has=mine().some(r=>r.a<=d&&r.b>=d&&r.status==='ok'&&!off(d,state.h))
+ let d=shift(first,i),h=state.h[d],has=mine().some(r=>r.a<=d&&r.b>=d&&r.status==='ok'&&(r.type===4||!off(d,state.h)))
  return `<button class="day ${d.slice(0,7)!==month.slice(0,7)?'faded':h?'holiday':has?'leave':''} ${d===state.today?'today':''}" title="${escape(h||fmt(d))}" onclick="day('${d}')">${+d.slice(-2)}</button>`
  }).join('')}</div><div class="legend"><span style="--dot:#235440">اليوم</span><span style="--dot:#7cd8bd">طلب مقبول</span><span style="--dot:#ffbe61">عطلة رسمية</span></div>
  ${page?`<div class="stack" style="margin-top:25px"><h3>العطل الرسمية</h3><small>الجمعة والسبت عطلة أسبوعية. التواريخ التقديرية تخضع للبلاغات الرسمية.</small>${Object.keys(state.h).filter(d=>d.startsWith(month.slice(0,7))).sort().map(d=>`<button onclick="day('${d}')">${fmt(d)} · ${escape(state.h[d])}</button>`).join('')||'لا توجد عطل مسجّلة لهذا الشهر'}${state.role===3?'<button onclick="holiday()">+ إضافة عطلة</button>':''}</div>`:''}</section>`
@@ -128,25 +142,35 @@ function day(d){modal(fmt(d),(off(d,state.h)?`<div class="hint">${escape(off(d,s
 function holiday(d=state.today){modal('إدارة العطل',`<form id="holidayForm" class="stack"><input type="date" required name="date" value="${d}"><input required name="name" maxlength="70" placeholder="اسم العطلة" value="${escape(state.h[d]||'')}"><small>يُعاد احتساب الطلبات السابقة عند تعديل العطل.</small><button class="primary">حفظ العطلة</button></form>${state.h[d]?`<button onclick="actHoliday('${d}')">إزالة العطلة</button>`:''}`);$('#holidayForm').onsubmit=e=>{e.preventDefault();api({action:'holiday',...Object.fromEntries(new FormData(e.target))})}}
 function details(id){
  const r=state.rows.find(r=>r.id===id),review=r.status==='wait'&&r.stage===u
- modal(names[r.type],`<div class="row">${state.users[r.owner][0]} ${chip(r)}</div><div class="detail">${fmt(r.a)} ${r.type>1?`<bdi>${r.start} – ${r.end}</bdi>`:r.a===r.b?'':' — '+fmt(r.b)}<br>المدة المحتسبة · ${length(r)}<br>${escape(r.note)}${r.type===1?'<br>تم تأكيد توفر التقرير الطبي'+(r.extension?' ومستندات التمديد':''):''}</div>
+ modal(names[r.type],`<div class="row">${state.users[r.owner][0]} ${chip(r)}</div><div class="detail">${fmt(r.a)} ${hourly(r.type)?`<bdi>${r.start} – ${r.end}</bdi>`:r.a===r.b?'':' — '+fmt(r.b)}<br>المدة المحتسبة · ${length(r)}${r.type===4?'<br>الولادة المتوقعة أو الفعلية · '+fmt(r.birth):''}<br>${escape(r.note)}${r.type===1?'<br>تم تأكيد توفر التقرير الطبي'+(r.extension?' ومستندات التمديد':''):''}</div>
  ${r.history.map(([i,a,d,role])=>`<small>${roles[role??i]} · ${labels[a]} · ${fmt(d)}</small>`).join('')}
  ${r.status==='wait'?`<div class="hint">بانتظار موافقة ${r.reviewer}</div>${review?`<div class="fields"><button class="primary" onclick="action('ok',${id})">موافقة</button><button class="danger" onclick="action('no',${id})">رفض</button></div>`:r.owner===u?`<button class="danger" onclick="action('cancel',${id})">إلغاء الطلب</button>`:''}`:''}`)
 }
 function requestForm(d=state.today,type=0){
  modal('طلب جديد',`<div class="choices">${names.map((n,i)=>`<button class="c${i} ${i===type?'selected':''}" onclick="requestForm(document.querySelector('#startDate').value||'${d}',${i})">${badge(i)}${n}</button>`).join('')}</div>
- <form class="stack" id="request"><div class="${type<2?'fields':''}"><label>${type<2?'تاريخ البداية':'تاريخ المغادرة'}<input type="date" id="startDate" name="a" required value="${d}"></label>
- ${type<2?`<label>تاريخ النهاية<input type="date" name="b" required value="${shift(d,type===0?1:0)}"></label>`:'</div><div class="fields"><label>وقت البداية<input name="start" type="time" value="09:00" required></label><label>وقت النهاية<input name="end" type="time" value="10:00" required></label>'}</div>
+ <form class="stack" id="request"><div class="${!hourly(type)?'fields':''}"><label>${!hourly(type)?'تاريخ البداية':'تاريخ المغادرة'}<input type="date" id="startDate" name="a" required value="${d}"></label>
+ ${type===4?`<label>تاريخ النهاية<input type="date" name="b" readonly value="${shift(d,69)}"></label></div>
+ <label>تاريخ الولادة المتوقع أو الفعلي<input name="birth" type="date" required value="${d}"></label>
+ <div class="hint">10 أسابيع متصلة بأجر كامل، منها 6 أسابيع على الأقل بعد الولادة. تشمل العطل ولا تخصم من السنوية أو المرضية.` :type<2?`<label>تاريخ النهاية<input type="date" name="b" required value="${shift(d,type===0?1:0)}"></label>`:'</div><div class="fields"><label>وقت البداية<input name="start" type="time" value="09:00" required></label><label>وقت النهاية<input name="end" type="time" value="10:00" required></label>'}</div>
+ ${hourly(type)?'<small>تُحسب فقط الدقائق بين 09:00 و17:00. ما زاد على 3 ساعات يُحسب يومًا كاملًا.</small>':''}
  <div id="estimate"></div>
  ${type===1?'<label><input type="checkbox" required name="report"> لديّ تقرير طبي معتمد لتقديمه للإدارة</label><label><input type="checkbox" name="extension"> تمديد بتقرير استشفاء أو اعتماد اللجنة الطبية المختصة</label>':''}
  <label>ملاحظات (اختياري)<textarea rows="2" name="note" maxlength="500" placeholder="أضف ملاحظة للمراجع"></textarea></label><button class="primary">إرسال الطلب ${icon('send')}</button></form>`)
  const form=$('#request')
  function validate(){
  const r=Object.fromEntries(new FormData(form));r.type=type;r.extension=!!r.extension
- if(type>1)r.b=r.a
- const err=check(r,mine(),state.h,me()[1],state.adjust)
- let skip=err?0:(Date.parse(r.b)-Date.parse(r.a))/86400000+1-days(r.a,r.b,state.h).length
+ if(hourly(type))r.b=r.a
+ if(type===4&&valid(r.a)){
+  form.elements.b.value=r.b=shift(r.a,69)
+  const birth=form.elements.birth
+  if(birth.value===birth.dataset.start||birth.value===d&&!birth.dataset.start)birth.value=r.birth=r.a
+  birth.dataset.start=r.a
+  birth.min=r.a;birth.max=shift(r.a,28)
+ }
+ const err=check(r,mine(),state.h,me()[1],state.adjust,clock())
+ let skip=err||type===4?0:(Date.parse(r.b)-Date.parse(r.a))/86400000+1-days(r.a,r.b,state.h).length
  $('#estimate').className=err?'error':'hint'
- $('#estimate').textContent=err||'المدة المحتسبة · '+length(r)+(skip?' — عدد أيام العطل المستبعدة '+skip:'')+(type>1?' · دون خصم من رصيد الأيام':'')
+ $('#estimate').textContent=err||'المدة المحتسبة · '+length(r)+(skip?' — عدد أيام العطل المستبعدة '+skip:'')
  return err?null:r
  }
  form.oninput=validate;validate()

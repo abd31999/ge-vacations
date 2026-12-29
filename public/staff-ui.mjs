@@ -22,7 +22,7 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   ${x.number} · ${roles[x.role]}<br>تاريخ التعيين · <bdi>${x.hire}</bdi>
   ${x.manager!=null?'<br>المدير المباشر · '+name(x.manager):''}
   ${x.project!=null?'<br>مدير المشروع · '+name(x.project):''}</div>
-  <div class="hint">المتبقي هذا العام · سنوية ${x.remaining[0]} يوم · مرضية ${Math.max(0,x.remaining[1])} يوم</div>
+  <div class="hint">المتبقي هذا العام · سنوية ${x.remaining[0]} يوم (منها ${x.carryLeft} مرحّل) · مرضية ${Math.max(0,x.remaining[1])} يوم</div>
   <button onclick="editStaff(${id})">${icon('user-pen')}تعديل البيانات</button>
   <button onclick="adjustStaff(${id})">${icon('calendar-cog')}تعديل الأرصدة</button>
   <button onclick="resetStaff(${id})">${icon('key-round')}إعادة تعيين الرمز السري</button>
@@ -47,7 +47,7 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
     el[k].parentElement.hidden=!needed
     el[k].required=needed
    }
-   $('#autoBalance').textContent=validHire(el.hire.value)&&el.hire.value<=s.today?'الاستحقاق الأساسي هذا العام · سنوية '+quota(el.hire.value,s.today)+' يوم · مرضية 14 يوم':'حدّد تاريخ التعيين لحساب الاستحقاق'
+   $('#autoBalance').textContent=validHire(el.hire.value)&&el.hire.value<=s.today?'المتراكم قبل التعديلات هذا العام · سنوية '+quota(el.hire.value,s.today,s.h,s.clock.minute)+' يوم · مرضية 14 يوم':'حدّد تاريخ التعيين لحساب الاستحقاق'
   }
   f.oninput=update;update()
   f.onsubmit=e=>{
@@ -57,9 +57,9 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
  }
  function adjustStaff(id){
   const x=find(id),d=getState().today,year=d.slice(0,4),delta=x.adjust[year]||[0,0]
-  const base=allowance(x.hire,d)
+  const base=allowance(x.hire,d,{},getState().h,getState().clock.minute)
   modal('تعديل أرصدة '+year,`<form class="stack staff-form" id="adjustForm"><b>${escape(x.name)}</b>
-  <small>الاستحقاق الأساسي · سنوية ${base[0]} يوم · مرضية 14 يوم</small>
+  <small>المتراكم قبل التعديلات · سنوية ${base[0]} يوم · مرضية 14 يوم</small>
   <p>أدخل مجموع التعديل للسنة الحالية. استخدم رقمًا سالبًا للخصم أو صفرًا لإلغاء التعديل.</p>
   <div class="fields">${['annual','sick'].map((key,i)=>`<label>${i?'المرضية':'السنوية'} بالأيام<input type="number" dir="ltr" min="-365" max="365" name="${key}" required value="${delta[i]}"></label>`).join('')}</div>
   <div class="hint" id="after"></div><button class="primary">حفظ الأرصدة</button></form>`)

@@ -28,6 +28,12 @@ void main() {
             ]
           },
         'today': '2026-12-28',
+        'ledger': {
+          'carry': 10,
+          'carryLeft': 9,
+          'used': [1, 0, 480]
+        },
+        'clock': {'minute': 540},
         'users': {
           '$u': ['أحمد الخطيب', '2018-01-01']
         },
@@ -60,10 +66,14 @@ void main() {
     expect(find.textContaining('تجربة محلية'), findsNothing);
     await tester.pumpAndSettle();
     await tap('تسجيل الدخول');
-    expect(find.text('21 متبقٍ من 21 يوم'), findsOneWidget);
+    expect(find.textContaining('المعدل السنوي 21'), findsOneWidget);
+    expect(find.textContaining('المتبقي من المرحّل 9'), findsOneWidget);
     await tap('طلب جديد');
+    await tap('إجازة أمومة');
+    expect(find.textContaining('70 يومًا'), findsOneWidget);
     await tap('مغادرة');
-    expect(find.text('المدة 60 دقيقة'), findsOneWidget);
+    expect(find.textContaining('المدة 60 دقيقة · يُخصم 60 دقيقة من السنوية'),
+        findsOneWidget);
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     await tap('التقويم');

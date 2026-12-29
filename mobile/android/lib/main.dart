@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -8,14 +9,27 @@ part 'forms.dart';
 typedef J = Map<String, dynamic>;
 const teal = Color(0xff235440), ink = Color(0xff183347);
 const roles = ['موظف', 'مدير', 'مدير مشروع', 'مدير عام'];
-const types = ['إجازة سنوية', 'إجازة مرضية', 'مغادرة', 'مغادرة مرضية'];
+const types = [
+  'إجازة سنوية',
+  'إجازة مرضية',
+  'مغادرة',
+  'مغادرة مرضية',
+  'إجازة أمومة'
+];
 const marks = [
   Icons.beach_access_outlined,
   Icons.health_and_safety_outlined,
   Icons.schedule,
-  Icons.medical_services_outlined
+  Icons.medical_services_outlined,
+  Icons.child_friendly_outlined
 ];
-const colors = [teal, Color(0xff7953ba), Color(0xff276ac5), Color(0xffb36811)];
+const colors = [
+  teal,
+  Color(0xff7953ba),
+  Color(0xff276ac5),
+  Color(0xffb36811),
+  Color(0xffa63e74)
+];
 const labels = {
   'wait': 'قيد الانتظار',
   'ok': 'مقبول',
@@ -104,6 +118,16 @@ class HomeState extends State<Home> {
   String get today => data['today'];
   String name(int id) => data['users']['$id'][0];
   String get hire => data['users']['$uid'][1];
+  Timer? ticker;
+  final sinceSync = Stopwatch();
+  int get clockMinute =>
+      (data['clock']?['minute'] as int? ?? 1020) + sinceSync.elapsed.inMinutes;
+  @override
+  void dispose() {
+    ticker?.cancel();
+    super.dispose();
+  }
+
   String get year => today.substring(0, 4);
   Future<J> call(J body) async {
     final client = HttpClient()
@@ -111,6 +135,7 @@ class HomeState extends State<Home> {
     try {
       final req = await client.postUrl(Uri.parse('$host/api'));
       req.followRedirects = false;
+      req.headers.set('X-GE-Version', '1.4.0');
       req.headers.contentType = ContentType.json;
       req.headers.set('X-Fosha-Session', token);
       req.add(utf8.encode(jsonEncode(body)));
@@ -130,6 +155,8 @@ class HomeState extends State<Home> {
   }
 
   void clear() {
+    ticker?.cancel();
+    ticker = null;
     token = '';
     data = {};
     page = 0;
@@ -161,6 +188,20 @@ class HomeState extends State<Home> {
           month = DateTime.parse(out['today']);
         }
         data = out;
+        sinceSync
+          ..reset()
+          ..start();
+        ticker ??= Timer.periodic(const Duration(minutes: 1), (_) {
+          if (!mounted ||
+              busy ||
+              data.isEmpty ||
+              ModalRoute.of(context)?.isCurrent != true) return;
+          if (clockMinute >= 1440) {
+            send({});
+          } else if (page == 0) {
+            setState(() {});
+          }
+        });
         if (body['action'] != null && body['action'] != 'login')
           message('تم حفظ التغييرات');
       }

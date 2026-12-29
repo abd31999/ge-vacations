@@ -1,4 +1,4 @@
-import {off} from './public/rules.mjs'
+import {off,hourly,duration,charge} from './public/rules.mjs'
 
 // Only send the team's schedule summary, never medical details or request notes.
 export function teamReport({staff,rows,h},u,date){
@@ -17,10 +17,11 @@ export function teamReport({staff,rows,h},u,date){
   if(!person)continue
   if(r.status==='wait')person.pending++
   if(holiday||r.status!=='ok'||r.a>date||r.b<date)continue
-  if(r.type<2)person.status='إجازة'
+  if(hourly(r.type)&&!duration(r))continue
+  if(r.type<2||r.type===4||charge(r)===480)person.status='إجازة'
   else {
    person.status='مغادرة'
-   person.slots.push(r.start+' – '+r.end)
+   person.slots.push((r.start<'09:00'?'09:00':r.start)+' – '+(r.end>'17:00'?'17:00':r.end))
   }
  }
  const people=[...team.values()]
