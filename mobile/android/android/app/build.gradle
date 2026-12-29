@@ -2,7 +2,7 @@ apply plugin: 'com.android.application'
 android {
  namespace 'jo.fosha.leave'
  compileSdk 35
- defaultConfig { applicationId 'jo.fosha.leave'; minSdk 26; targetSdk 35; versionCode 6; versionName '1.4.0' }
+ defaultConfig { applicationId 'jo.fosha.leave'; minSdk 26; targetSdk 35; versionCode 7; versionName '1.4.1' }
  buildTypes { release { minifyEnabled false } }
  sourceSets.main.assets.srcDirs += ['../../build/packed']
  sourceSets.main.jniLibs.srcDirs += ['../../build/native']

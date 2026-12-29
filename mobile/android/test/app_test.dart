@@ -66,14 +66,14 @@ void main() {
     expect(find.textContaining('تجربة محلية'), findsNothing);
     await tester.pumpAndSettle();
     await tap('تسجيل الدخول');
-    expect(find.textContaining('المعدل السنوي 21'), findsOneWidget);
-    expect(find.textContaining('المتبقي من المرحّل 9'), findsOneWidget);
+    expect(find.text('ساعات المغادرة'), findsNothing);
+    expect(find.text('14.000 يوم متبقٍ'), findsOneWidget);
+    expect(find.textContaining('المتبقي من المرحّل 9.000'), findsOneWidget);
     await tap('طلب جديد');
     await tap('إجازة أمومة');
     expect(find.textContaining('70 يومًا'), findsOneWidget);
     await tap('مغادرة');
-    expect(find.textContaining('المدة 60 دقيقة · يُخصم 60 دقيقة من السنوية'),
-        findsOneWidget);
+    expect(find.textContaining('يُخصم 0.125 يوم من السنوية'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
     await tap('التقويم');

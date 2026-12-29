@@ -1,5 +1,5 @@
 import {staffUI} from './staff-ui.mjs'
-import {ledger,duration,charge,accrual,hourly,valid,roles,names,check,days,off,shift,iso} from './rules.mjs'
+import {ledger,dayText,charge,hourly,valid,roles,names,check,days,off,shift,iso} from './rules.mjs'
 import {art} from './art.mjs'
 const $=s=>document.querySelector(s),dlg=$('dialog'),icon=n=>`<i data-lucide="${n}"></i>`,icons=()=>lucide.createIcons()
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -9,8 +9,7 @@ const badge=i=>`<span class="icon c${i}">${icon(['tree-palm','heart-pulse','cloc
 const chip=r=>`<span class="chip ${r.status}">${labels[r.status]}</span>`
 let state,u=0,page=0,month,filter='',timer
 const me=()=>state.users[u],mine=()=>state.rows.filter(r=>r.owner===u),inbox=()=>state.rows.filter(r=>r.owner!==u)
-const hours=m=>m===60?'ساعة':m===120?'ساعتان':m%60?Math.floor(m/60)+' س '+m%60+' د':m/60+' ساعات'
-const length=r=>{if(r.type===4)return '70 يومًا تقويميًا بأجر كامل';if(hourly(r.type))return hours(duration(r))+' · '+(charge(r)===480?'خصم يوم كامل':'خصم '+charge(r)+' دقيقة')+' من '+(r.type===2?'السنوية':'المرضية');let n=days(r.a,r.b,state.h).length;return n===1?'يوم واحد':n===2?'يومان':n+(n>10?' يومًا':' أيام')}
+const length=r=>{if(r.type===4)return '70 يومًا تقويميًا بأجر كامل';if(hourly(r.type))return 'خصم '+dayText(charge(r)/480)+' يوم من '+(r.type===2?'السنوية':'المرضية');let n=days(r.a,r.b,state.h).length;return n===1?'يوم واحد':n===2?'يومان':n+(n>10?' يومًا':' أيام')}
 function modal(title,content){dlg.innerHTML=`<div class="title"><h2>${title}</h2><button aria-label="إغلاق" onclick="this.closest('dialog').close()">${icon('x')}</button></div><div class="stack">${content}<p class="error" id="failure"></p></div>`;if(!dlg.open)dlg.showModal();icons()}
 function toast(msg){clearTimeout(timer);$('#toast').textContent=msg;timer=setTimeout(()=>$('#toast').textContent='',3000)}
 let expiry,session=sessionStorage.getItem('fosha')
@@ -108,12 +107,13 @@ function refreshQuota(){
 setInterval(refreshQuota,60000)
 document.addEventListener('visibilitychange',refreshQuota)
 function cards(){
- const {annual,total:scheduled,elapsed}=accrual(me()[1],state.today,state.h,clock().minute)
-
  const {used,balance,sick,earned,carryLeft}=ledger(mine(),state.h,me()[1],state.adjust,clock())
- const total=[earned,14+(state.adjust[state.today.slice(0,4)]?.[1]||0)]
- return '<div class="cards">'+['الإجازات السنوية','الإجازات المرضية','ساعات المغادرة'].map((n,i)=>`<div class="panel card c${i}">${art(i)}<h3 class="flex">${badge(i)}${n}</h3>
- <div class="number">${i===2?+(used[i]/60).toFixed(2):Math.max(0,+(i?sick:balance).toFixed(4))} <span>${i===2?'ساعة':'يوم متبقٍ'}</span></div><small>${i===0?'المتراكم '+(+earned.toFixed(4))+' من '+annual+' يومًا · المستخدم '+(+used[0].toFixed(4))+'<br>المتبقي من المرحّل '+(+carryLeft.toFixed(4))+' حتى نهاية '+state.today.slice(0,4)+'<br>'+ +(elapsed/60).toFixed(2)+' من '+scheduled/60+' ساعة دوام':i===2?'مجموع المغادرات هذا العام':i===1&&used[i]>total[1]?'تمديد مرضي '+(used[i]-total[1])+' يوم':'من أصل '+total[i]+' يومًا'}</small></div>`).join('')+'</div>'
+ const year=state.today.slice(0,4)
+ const total=[earned,14+(state.adjust[year]?.[1]||0)]
+ return '<div class="cards">'+['الإجازات السنوية','الإجازات المرضية'].map((n,i)=>`<div class="panel card c${i}">${art(i)}<h3 class="flex">${badge(i)}${n}</h3>
+ <div class="number">${dayText(Math.max(0,i?sick:balance))} <span>يوم متبقٍ</span></div>
+ <small>${i?'المستحق':'المتراكم'} ${dayText(total[i])} · المستخدم ${dayText(used[i])}
+ ${i===0?`<br>المرحّل ${dayText(carryLeft)} حتى نهاية ${year}`:sick<0?`<br>تمديد مرضي ${dayText(-sick)} يوم`:''}</small></div>`).join('')+'</div>'
 }
 function table(){
  let rows=page===3?inbox():mine()

@@ -1,3 +1,4 @@
+export const dayText=value=>value.toFixed(3)
 export const names=['إجازة سنوية','إجازة مرضية','مغادرة','مغادرة مرضية','إجازة أمومة']
 export const roles=['موظف','مدير','مدير مشروع','مدير عام']
 export const iso=d=>new Date(d).toISOString().slice(0,10)

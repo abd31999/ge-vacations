@@ -56,3 +56,13 @@ test('70 continuous maternity days, 42 after delivery, no deductions',()=>{
  assert(verify(trip(a),[r]))
  assert.deepEqual(usage([r],holidays,'2026'),[0,0,0])
 })
+test('departure deductions remain precise until displayed in days',async()=>{
+ const {dayText}=await import('./public/rules.mjs')
+ const hour=trip('2026-12-01')
+ const account=ledger([hour],holidays,hire,{},clock)
+ assert.equal(dayText(14),'14.000')
+ assert.equal(dayText(account.balance),'13.875')
+ assert.equal(dayText(charge(hour)/480),'0.125')
+ assert.equal(dayText(charge({...hour,end:'12:01'})/480),'1.000')
+ assert.equal(dayText(1.23456),'1.235')
+})

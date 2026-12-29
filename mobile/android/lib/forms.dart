@@ -21,9 +21,7 @@ extension Forms on HomeState {
           .toInt();
   String chargeLabel(int type, int duration) {
     final pool = type == 2 ? 'السنوية' : 'المرضية';
-    return duration > 180
-        ? 'يُخصم يوم كامل من $pool'
-        : 'يُخصم $duration دقيقة من $pool';
+    return 'يُخصم ${dayText(duration > 180 ? 1 : duration / 480)} يوم من $pool';
   }
 
   int annualRate(String start) => today.compareTo(
@@ -43,14 +41,10 @@ extension Forms on HomeState {
                 : d == today
                     ? (clockMinute - 540).clamp(0, 480).toInt()
                     : 480));
-    final earned = total == 0
-        ? 0
-        : (annualRate(start) * elapsed / total * 10000).floor() / 10000;
+    final earned = total == 0 ? 0 : annualRate(start) * elapsed / total;
     return [earned + (delta?[0] ?? 0), 14 + (delta?[1] ?? 0)];
   }
 
-  String annualText(num v) =>
-      v.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '');
   List<Widget> reports() {
     final report = data['report'];
     if (report == null) return [info('تعذّر تحميل التقارير. حدّث الصفحة.')];
@@ -146,10 +140,8 @@ extension Forms on HomeState {
       final carryLeft = account?['carryLeft'] as num? ?? 0;
       result.addAll(
           [title('مرحبًا، ${name(uid).split(' ')[0]} 👋'), Text(today), gap]);
-      for (int i = 0; i < 3; i++) {
-        final n = i == 2
-            ? used[i] / 60
-            : (values[i] + (i == 0 ? carry : 0) - used[i]).clamp(0, 9999);
+      for (int i = 0; i < 2; i++) {
+        final n = (values[i] + (i == 0 ? carry : 0) - used[i]).clamp(0, 9999);
         result.add(Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(18),
@@ -162,27 +154,17 @@ extension Forms on HomeState {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(
-                        [
-                          'الإجازة السنوية',
-                          'الإجازة المرضية',
-                          'ساعات المغادرة'
-                        ][i],
+                    Text(types[i],
                         style: const TextStyle(
                             fontSize: 17, fontWeight: FontWeight.bold)),
-                    Text(
-                        i == 0
-                            ? '${annualText(n)} يوم متبقٍ · ${numText(n * 8)} ساعة'
-                            : i == 2
-                                ? '${numText(n)} ساعة هذا العام'
-                                : '${numText(n)} متبقٍ من ${numText(values[i])} يوم',
+                    Text('${dayText(n)} يوم متبقٍ',
                         style: TextStyle(
                             fontSize: 18,
                             color: colors[i],
                             fontWeight: FontWeight.bold)),
-                    if (i == 0)
-                      Text(
-                          'المعدل السنوي ${annualRate(hire)} يومًا · 8 ساعات يوميًا\nالمتراكم ${annualText(values[0])} · المستخدم ${annualText(used[0])}\nالمتبقي من المرحّل ${annualText(carryLeft)} يوم حتى نهاية $year')
+                    Text(i == 0
+                        ? 'المتراكم ${dayText(values[0])} · المستخدم ${dayText(used[0])}\nالمتبقي من المرحّل ${dayText(carryLeft)} يوم حتى نهاية $year'
+                        : 'المستحق ${dayText(values[1])} · المستخدم ${dayText(used[1])}')
                   ])),
               Icon(marks[i], size: 42, color: colors[i])
             ])));
@@ -355,7 +337,7 @@ extension Forms on HomeState {
             (type == 4
                 ? '10 أسابيع متصلة تشمل العطل، منها 6 أسابيع على الأقل بعد الولادة. لا تخصم من السنوية أو المرضية.'
                 : hourly
-                    ? 'المدة $duration دقيقة · ${chargeLabel(type, duration)}'
+                    ? chargeLabel(type, duration)
                     : 'أيام العمل $count · العطل المستبعدة ${diff + 1 - count}')),
         if (type == 1) ...[
           CheckboxListTile(
@@ -558,7 +540,7 @@ extension Forms on HomeState {
         x['name'],
         (_) => [
               info(
-                  '${roles[x["role"]]} · ${x["number"]}\nالتعيين · ${x["hire"]}\nسنوية · ${x["remaining"][0]}    مرضية · ${x["remaining"][1]}\nالمتبقي من المرحّل · ${x["carryLeft"] ?? 0}'),
+                  '${roles[x["role"]]} · ${x["number"]}\nالتعيين · ${x["hire"]}\nسنوية · ${dayText(x["remaining"][0])}    مرضية · ${dayText(x["remaining"][1])}\nالمتبقي من المرحّل · ${dayText(x["carryLeft"] ?? 0)}'),
               if (x['manager'] != null)
                 Text('المدير المباشر · ${staff[x["manager"]]["name"]}'),
               if (x['project'] != null)
@@ -690,7 +672,7 @@ extension Forms on HomeState {
           gap
         ],
         info(
-            'المتراكم قبل التعديلات · سنوية ${annualText(totals(start).first)} يوم · مرضية 14 يوم'),
+            'المتراكم قبل التعديلات · سنوية ${dayText(totals(start).first)} يوم · مرضية 14.000 يوم'),
         gap,
         FilledButton(
             onPressed: () => send({

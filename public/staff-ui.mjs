@@ -1,4 +1,4 @@
-import {roles,quota,validHire,allowance} from './rules.mjs'
+import {dayText,roles,quota,validHire,allowance} from './rules.mjs'
 export function staffUI({getState,modal,api,icon,escape,icons}){
  const $=s=>document.querySelector(s)
  const find=id=>getState().staff[id]
@@ -9,7 +9,7 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   return list.map(x=>`<button class="staff-row" onclick="staffDetails(${x.id})">
   <span class="person-icon c${x.role}">${icon(['user','briefcase','folder-kanban','shield-check'][x.role])}</span>
   <span class="person"><b>${escape(x.name)}</b><small>${x.number} · ${roles[x.role]}</small></span>
-  <span class="amount">سنوية <b>${x.remaining[0]}</b></span><span class="amount">مرضية <b>${Math.max(0,x.remaining[1])}</b></span>
+  <span class="amount">سنوية <b>${dayText(x.remaining[0])}</b></span><span class="amount">مرضية <b>${dayText(Math.max(0,x.remaining[1]))}</b></span>
   <span class="chip ${x.active?'ok':'cancel'}">${x.active?'نشط':'معطّل'}</span>${icon('chevron-left')}</button>`).join('')||'<p class="empty">لا توجد نتائج</p>'
  }
  function page(){
@@ -22,7 +22,7 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   ${x.number} · ${roles[x.role]}<br>تاريخ التعيين · <bdi>${x.hire}</bdi>
   ${x.manager!=null?'<br>المدير المباشر · '+name(x.manager):''}
   ${x.project!=null?'<br>مدير المشروع · '+name(x.project):''}</div>
-  <div class="hint">المتبقي هذا العام · سنوية ${x.remaining[0]} يوم (منها ${x.carryLeft} مرحّل) · مرضية ${Math.max(0,x.remaining[1])} يوم</div>
+  <div class="hint">المتبقي هذا العام · سنوية ${dayText(x.remaining[0])} يوم (منها ${dayText(x.carryLeft)} مرحّل) · مرضية ${dayText(Math.max(0,x.remaining[1]))} يوم</div>
   <button onclick="editStaff(${id})">${icon('user-pen')}تعديل البيانات</button>
   <button onclick="adjustStaff(${id})">${icon('calendar-cog')}تعديل الأرصدة</button>
   <button onclick="resetStaff(${id})">${icon('key-round')}إعادة تعيين الرمز السري</button>
@@ -47,7 +47,7 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
     el[k].parentElement.hidden=!needed
     el[k].required=needed
    }
-   $('#autoBalance').textContent=validHire(el.hire.value)&&el.hire.value<=s.today?'المتراكم قبل التعديلات هذا العام · سنوية '+quota(el.hire.value,s.today,s.h,s.clock.minute)+' يوم · مرضية 14 يوم':'حدّد تاريخ التعيين لحساب الاستحقاق'
+   $('#autoBalance').textContent=validHire(el.hire.value)&&el.hire.value<=s.today?'المتراكم قبل التعديلات هذا العام · سنوية '+dayText(quota(el.hire.value,s.today,s.h,s.clock.minute))+' يوم · مرضية 14.000 يوم':'حدّد تاريخ التعيين لحساب الاستحقاق'
   }
   f.oninput=update;update()
   f.onsubmit=e=>{
@@ -59,14 +59,14 @@ export function staffUI({getState,modal,api,icon,escape,icons}){
   const x=find(id),d=getState().today,year=d.slice(0,4),delta=x.adjust[year]||[0,0]
   const base=allowance(x.hire,d,{},getState().h,getState().clock.minute)
   modal('تعديل أرصدة '+year,`<form class="stack staff-form" id="adjustForm"><b>${escape(x.name)}</b>
-  <small>المتراكم قبل التعديلات · سنوية ${base[0]} يوم · مرضية 14 يوم</small>
+  <small>المتراكم قبل التعديلات · سنوية ${dayText(base[0])} يوم · مرضية 14.000 يوم</small>
   <p>أدخل مجموع التعديل للسنة الحالية. استخدم رقمًا سالبًا للخصم أو صفرًا لإلغاء التعديل.</p>
   <div class="fields">${['annual','sick'].map((key,i)=>`<label>${i?'المرضية':'السنوية'} بالأيام<input type="number" dir="ltr" min="-365" max="365" name="${key}" required value="${delta[i]}"></label>`).join('')}</div>
   <div class="hint" id="after"></div><button class="primary">حفظ الأرصدة</button></form>`)
   const f=$('#adjustForm')
   f.oninput=()=>{
-   const values=['annual','sick'].map((k,i)=>+(x.remaining[i]-delta[i]+Number(f.elements[k].value)).toFixed(2))
-   $('#after').textContent='المتبقي بعد التعديل · سنوية '+values[0]+' يوم · مرضية '+Math.max(0,values[1])+' يوم'
+   const values=['annual','sick'].map((k,i)=>x.remaining[i]-delta[i]+Number(f.elements[k].value))
+   $('#after').textContent='المتبقي بعد التعديل · سنوية '+dayText(values[0])+' يوم · مرضية '+dayText(Math.max(0,values[1]))+' يوم'
   }
   f.oninput()
   f.onsubmit=e=>{e.preventDefault();api({action:'staffBalance',...pair(x),year,annual:+f.elements.annual.value,sick:+f.elements.sick.value})}

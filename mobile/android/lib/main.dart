@@ -39,8 +39,7 @@ const labels = {
 const host = 'https://ge-vacations-pilot.onrender.com';
 const gap = SizedBox(height: 16);
 String iso(DateTime d) => d.toIso8601String().substring(0, 10);
-String numText(num v) =>
-    v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+String dayText(num value) => value.toStringAsFixed(3);
 Widget title(String s) => Text(s,
     style:
         const TextStyle(fontWeight: FontWeight.bold, fontSize: 21, color: ink));
@@ -135,7 +134,7 @@ class HomeState extends State<Home> {
     try {
       final req = await client.postUrl(Uri.parse('$host/api'));
       req.followRedirects = false;
-      req.headers.set('X-GE-Version', '1.4.0');
+      req.headers.set('X-GE-Version', '1.4.1');
       req.headers.contentType = ContentType.json;
       req.headers.set('X-Fosha-Session', token);
       req.add(utf8.encode(jsonEncode(body)));
