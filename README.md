@@ -1,5 +1,20 @@
 # GE vacations · Golden Electronics
 
+## دليل النظام بالعربية · الإصدار 1.5.0
+
+**[اقرأ الدليل الكامل على GitHub](docs/guide.md)** · [نسخة PDF للطباعة](docs/GE-vacations-1.5.0.pdf) · [نسخة HTML للبحث](docs/GE-vacations-1.5.0.html)
+
+يغطي الدليل استخدام الموقع والهاتف، ومسار الموافقات، وأمثلة حساب الرصيد، وإدارة الحسابات، وتشغيل الخادم. للبحث دون اتصال، نزّل ملف HTML من GitHub وافتحه في متصفحك. يتطلب استخدام التطبيق نفسه اتصالًا بالإنترنت.
+
+| لمن؟ | الوصول السريع |
+| --- | --- |
+| الموظف | [الدخول والتثبيت](docs/guide.md#access) · [تقديم طلب](docs/guide.md#submit) · [الاستحقاق والترحيل](docs/guide.md#accrual) · [المغادرات](docs/guide.md#exits) · [المرضية والأمومة](docs/guide.md#medical) |
+| المديرون | [الصلاحيات](docs/guide.md#roles) · [الموافقات](docs/guide.md#workflow) · [تقارير الفريق](docs/guide.md#reports) |
+| مسؤول النظام | [الموظفون](docs/guide.md#directory) · [الأرصدة والعطل](docs/guide.md#adjustments) · [حل المشكلات](docs/guide.md#support) |
+| فريق التقنية | [بنية النظام](docs/guide.md#architecture) · [واجهة الخادم](docs/guide.md#api) · [التشغيل](docs/guide.md#setup) · [الاختبار والإصدار](docs/guide.md#release) · [الخصوصية](docs/guide.md#governance) |
+
+## نطاق التجربة
+
 نسخة ويب تجريبية مستقلة لـ Render وSupabase. يجب استخدام حسابات وبيانات وهمية فقط. لا تحتوي هذه الحزمة على قاعدة الشركة أو رموز جاهزة أو مفاتيح توقيع. احفظ المستودع خاصًا.
 
 ## إعداد تجربة جديدة
